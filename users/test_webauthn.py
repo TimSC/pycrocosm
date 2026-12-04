@@ -79,7 +79,28 @@ class WebAuthnTestCase(TestCase):
         return options
 
     def login_options(self, client):
-        return client.post('/accounts/login/key-options/', self.credentials, secure=True).json()
+        return client.post('/accounts/login/key-options/', secure=True).json()
+
+    def test_enrollment_warns_when_webauthn_origin_is_unset(self):
+        path = '/accounts/two-factor/'
+        with self.settings(WEBAUTHN_ORIGIN=''):
+            response = self.client.get(path, secure=True)
+            self.assertContains(response, 'WEBAUTHN_ORIGIN')
+            self.assertContains(response, 'Enable authenticator app')
+            self.assertNotContains(response, 'Add passkey')
+
+        response = self.client.get(path, secure=True)
+        self.assertNotContains(response, 'WEBAUTHN_ORIGIN')
+        self.assertContains(response, 'Add passkey')
+
+        with self.settings(WEBAUTHN_ORIGIN='example.org'):
+            response = self.client.get(path, secure=True)
+            self.assertContains(response, 'full HTTPS origin')
+            self.assertNotContains(response, 'Add passkey')
+
+        response = self.client.get(path)
+        self.assertContains(response, 'full HTTPS origin')
+        self.assertNotContains(response, 'Add passkey')
 
     def test_opt_in_is_linked_from_home_and_password_only_login_works(self):
         self.assertIn('/accounts/two-factor/', render_to_string('frontpage/index.html', {'user': self.user}))
@@ -94,37 +115,43 @@ class WebAuthnTestCase(TestCase):
         self.assertEqual(options['authenticatorSelection']['residentKey'], 'required')
         login = Client()
         path = '/accounts/login/'
-        self.assertEqual(login.post(path, self.credentials, secure=True).status_code, 200)
+        response = login.post(path, self.credentials, secure=True)
+        self.assertRedirects(response, path + 'verify/', fetch_redirect_response=False)
+        path = response['Location']
+        self.assertContains(login.get(path, secure=True), 'Use security key or passkey')
         options = self.login_options(login)
         self.assertEqual(options['allowCredentials'][0]['id'], bytes_to_base64url(self.credential_id))
 
         assertion = self.credential(options)
         other_session = Client()
-        self.assertEqual(other_session.post(path, {
-            **self.credentials, 'webauthn_response': assertion,
-        }, secure=True).status_code, 200)
+        self.assertRedirects(other_session.post(path, {
+            'webauthn_response': assertion,
+        }, secure=True), '/accounts/login/', fetch_redirect_response=False)
 
         self.assertEqual(login.post(path, {
-            **self.credentials, 'webauthn_response': self.credential(options, origin='https://elsewhere.example'),
+            'webauthn_response': self.credential(options, origin='https://elsewhere.example'),
         }, secure=True).status_code, 200)
 
         options = self.login_options(login)
-        data = {**self.credentials, 'webauthn_response': self.credential(options)}
+        data = {'webauthn_response': self.credential(options)}
         copied_session = Client()
         copied_session.cookies.update(login.cookies)
         self.assertEqual(login.post(path, data, secure=True).status_code, 302)
-        self.assertEqual(copied_session.post(path, data, secure=True).status_code, 200)
+        replay = copied_session.post(path, data, secure=True)
+        self.assertIn(replay.status_code, (200, 302))
+        self.assertNotIn('_auth_user_id', copied_session.session)
 
     def test_security_key_admin_login_and_removal(self):
         options = self.enroll('security-key')
         self.assertEqual(options['authenticatorSelection']['residentKey'], 'discouraged')
         admin = Client()
         path = '/admin/login/'
-        self.assertEqual(admin.post(path, self.credentials, secure=True).status_code, 200)
+        response = admin.post(path, self.credentials, secure=True)
+        self.assertRedirects(response, path + 'verify/', fetch_redirect_response=False)
         options = self.login_options(admin)
-        self.assertEqual(admin.post(path, {
-            **self.credentials, 'webauthn_response': self.credential(options),
-        }, secure=True).status_code, 302)
+        self.assertRedirects(admin.post(response['Location'], {
+            'webauthn_response': self.credential(options),
+        }, secure=True), '/admin/', fetch_redirect_response=False)
 
         self.client.post('/accounts/two-factor/', {**self.settings_data, 'action': 'disable'}, secure=True)
         self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
@@ -216,9 +243,11 @@ class WebAuthnTestCase(TestCase):
         ), secure=True).status_code, 200)
 
         ordinary = Client()
+        response = ordinary.post(path, self.credentials, secure=True)
+        self.assertRedirects(response, path + 'verify/', fetch_redirect_response=False)
         options = self.login_options(ordinary)
-        self.assertEqual(ordinary.post(path, {
-            **self.credentials, 'webauthn_response': self.credential(options),
+        self.assertEqual(ordinary.post(response['Location'], {
+            'webauthn_response': self.credential(options),
         }, secure=True).status_code, 302)
 
     def test_passwordless_challenge_does_not_replace_another_sessions_challenge(self):

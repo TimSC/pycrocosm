@@ -1,7 +1,7 @@
 import time
 
+from django.conf import settings as django_settings
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import AuthenticationForm
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.crypto import salted_hmac
@@ -9,12 +9,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 from webauthn.helpers import options_to_json_dict
 
+from .login import pending_login
 from .models import SecondFactor
 from .password_attempts import limit_password_posts
 from .recovery_codes import can_remove, enroll
 from .second_factor import regenerate_recovery_codes, verify
 from .second_factor_forms import PasswordlessOptionsForm, SecondFactorSettingsForm
-from .totp import matching_step, new_secret
+from .totp import enrollment_qr, matching_step, new_secret
 from .webauthn import authentication_options, issue_options, register, relying_party, remember_challenge
 
 
@@ -81,6 +82,8 @@ def settings(request):
     return render(request, 'registration/totp_settings.html', {
         'form': form, 'device': device, 'secret': secret, 'webauthn_available': rp is not None,
         'can_remove_lost_factor': can_remove(request, device),
+        'totp_qr': enrollment_qr(request.user.get_username(), secret) if secret else None,
+        'webauthn_configured': bool(django_settings.WEBAUTHN_ORIGIN),
     })
 
 
@@ -92,14 +95,12 @@ def login_options(request):
     if rp and request.POST.get('action') == 'passwordless':
         return passwordless_options(request, rp[0])
 
-    form = AuthenticationForm(request, data=request.POST)
-    if rp and form.is_valid():
-        user = form.get_user()
-        device = SecondFactor.objects.filter(user=user, method=SecondFactor.Method.WEBAUTHN).first()
-        if device:
+    if rp:
+        _, user, device = pending_login(request)
+        if device and device.method == SecondFactor.Method.WEBAUTHN:
             options = issue_options(request, user, rp[0], 'login', device=device)
             return JsonResponse(options_to_json_dict(options))
-    return HttpResponseBadRequest('Check your username, password and enrolled sign-in method.')
+    return HttpResponseBadRequest('Start sign-in again to use your enrolled security key or passkey.')
 
 
 def passwordless_options(request, rp_id):

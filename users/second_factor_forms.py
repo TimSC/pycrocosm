@@ -3,7 +3,6 @@ from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import AuthenticationForm, UsernameField
 
-from .second_factor import verify
 from .webauthn import relying_party
 
 
@@ -19,11 +18,6 @@ def code_field():
 
 
 class SecondFactorAuthenticationForm(AuthenticationForm):
-    totp_code = code_field()
-    recovery_code = forms.CharField(
-        required=False, max_length=64, label='Recovery code',
-        widget=forms.PasswordInput(attrs={'autocomplete': 'off'}),
-    )
     webauthn_response = forms.CharField(required=False, max_length=16384, widget=forms.HiddenInput)
 
     def __init__(self, request=None, *args, **kwargs):
@@ -47,14 +41,7 @@ class SecondFactorAuthenticationForm(AuthenticationForm):
             self.confirm_login_allowed(self.user_cache)
             return self.cleaned_data
 
-        cleaned_data = super().clean()
-        user = self.get_user()
-        if user is not None and not verify(self.request, user, cleaned_data):
-            raise forms.ValidationError(
-                'Verify with your enrolled authenticator or enter an unused recovery code.'
-            )
-        return cleaned_data
-
+        return super().clean()
 
 class AdminSecondFactorAuthenticationForm(SecondFactorAuthenticationForm, AdminAuthenticationForm):
     pass
@@ -68,3 +55,19 @@ class SecondFactorSettingsForm(forms.Form):
 
 class PasswordlessOptionsForm(forms.Form):
     username = UsernameField(max_length=150)
+
+
+class LoginVerificationForm(forms.Form):
+    password = forms.CharField(
+        required=False, max_length=64, label='Authenticator or recovery code',
+        widget=forms.PasswordInput(attrs={'autocomplete': 'one-time-code', 'autofocus': True}),
+    )
+    webauthn_response = forms.CharField(required=False, max_length=16384, widget=forms.HiddenInput)
+
+    def factor_data(self):
+        code = self.cleaned_data['password']
+        if not code:
+            return {'webauthn_response': self.cleaned_data['webauthn_response']}
+        if len(code) == 6 and code.isascii() and code.isdecimal():
+            return {'totp_code': code}
+        return {'recovery_code': code}

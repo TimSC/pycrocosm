@@ -6,8 +6,10 @@ from .security_email import notify_account
 
 
 @transaction.atomic
-def verify(request, user, data, *, purpose='login'):
+def verify(request, user, data, *, purpose='login', expected_factor=None):
     device = SecondFactor.objects.select_for_update().filter(user=user).first()
+    if expected_factor is not None and (device is None or device.pk != expected_factor):
+        return False
     if device is None:
         return purpose == 'login'
 

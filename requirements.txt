@@ -14,3 +14,5 @@ tzdata
 msgpack>=1.2.3,<1.3
 # FIDO2 security keys and passkeys
 webauthn>=3.0.1,<3.1
+# QR codes for authenticator-app enrolment
+segno>=1.6.6,<1.7

@@ -26,16 +26,20 @@ class RecoveryCodeTestCase(TestCase):
         self.assertIn(code_hash(code), self.factor.recovery_code_hashes)
         self.assertNotIn(code, self.factor.recovery_code_hashes)
 
-        data = {**self.credentials, 'recovery_code': code}
+        data = {'password': code}
         path = '/accounts/login/'
-        self.assertEqual(Client().post(path, {**data, 'password': 'wrong'}).status_code, 200)
-        self.assertEqual(Client().post(path, {**data, 'password': ''}).status_code, 200)
-        self.assertEqual(Client().post(path, {**data, 'passwordless': '1'}).status_code, 200)
+        verification = path + 'verify/'
+        self.assertEqual(Client().post(path, {**self.credentials, 'password': 'wrong'}).status_code, 200)
+        self.assertEqual(Client().post(path, {**self.credentials, 'password': ''}).status_code, 200)
+        self.assertRedirects(Client().post(verification, data), path, fetch_redirect_response=False)
 
         client = Client()
+        client.post(path, self.credentials)
+        reused = Client()
+        reused.post(path, self.credentials)
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(client.post(path, data).status_code, 302)
-            self.assertEqual(Client().post(path, data).status_code, 200)
+            self.assertEqual(client.post(verification, data).status_code, 302)
+            self.assertEqual(reused.post(verification, data).status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
         self.assertEqual(mail.outbox[0].subject, 'A recovery code was used')
@@ -74,13 +78,9 @@ class RecoveryCodeTestCase(TestCase):
         new_code = response.context['codes'][0]
         self.assertNotContains(self.client.get(path), new_code)
         login = Client()
-        login_path = '/accounts/login/'
-        self.assertEqual(login.post(login_path, {
-            **self.credentials, 'recovery_code': self.codes[0],
-        }).status_code, 200)
-        self.assertEqual(login.post(login_path, {
-            **self.credentials, 'recovery_code': new_code,
-        }).status_code, 302)
+        login.post('/accounts/login/', self.credentials)
+        self.assertEqual(login.post('/accounts/login/verify/', {'password': self.codes[0]}).status_code, 200)
+        self.assertEqual(login.post('/accounts/login/verify/', {'password': new_code}).status_code, 302)
 
     def test_superuser_can_remove_factor_without_seeing_secrets(self):
         admin = User.objects.create_superuser('root', password='example password')

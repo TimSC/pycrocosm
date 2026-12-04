@@ -333,17 +333,21 @@ All done!
 Install the packages in `requirements.txt`, run `python manage.py migrate`,
 and collect static files for production. Existing authenticator-app
 enrollments are preserved. To enable hardware security keys and passkeys, set
-`DJANGO_WEBAUTHN_ORIGIN` to the site's public HTTPS origin, such as
+`WEBAUTHN_ORIGIN` to the site's public HTTPS origin, such as
 `https://maps.example.org`. Include the port if it is nonstandard. For local
 testing, an origin such as `http://localhost:8000` also works. Keep the origin
-stable because WebAuthn credentials are scoped to the site.
+stable because WebAuthn credentials are scoped to the site. The older
+`DJANGO_WEBAUTHN_ORIGIN` environment variable is also accepted when
+`WEBAUTHN_ORIGIN` is unset.
 
 Signed-in users can select **Set up or manage two-factor authentication**
 from the home page. They can enroll one method at a time: an authenticator app
-(TOTP), a FIDO2 hardware key, or a passkey. Setup requires the current password
+(TOTP), a FIDO2 hardware key, or a passkey. For an authenticator app, scan the
+QR code or enter the setup key manually. Setup requires the current password
 and proof that the new method works. Enrollment is optional, including for staff.
-Once enrolled, users supply their password and second factor at website and admin
-sign-in. They can switch methods by verifying and
+At website and admin sign-in, users enter their password first. The verification
+page appears only for enrolled accounts. It has one field for an authenticator or
+recovery code, and enrolled WebAuthn users can use their key or passkey there. They can switch methods by verifying and
 turning off the current method before enrolling the new one.
 
 Once a security key or passkey is enrolled, users can allow passwordless

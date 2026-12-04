@@ -3,6 +3,7 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
         const form = button.form;
         const status = form.querySelector('[data-webauthn-status]');
         const create = button.dataset.webauthnCreate;
+        const verification = button.hasAttribute('data-webauthn-verification');
         const passwordless = button.hasAttribute('data-webauthn-passwordless');
         const action = passwordless ? 'passwordless' : button.dataset.webauthnAction;
         const parseOptions = create
@@ -23,11 +24,10 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
 
         try {
             const data = new FormData(form);
-            data.delete('recovery_code');
             if (create || action) {
                 data.set('action', create || action);
             }
-            if (passwordless) {
+            if (passwordless || verification) {
                 data.delete('password');
             }
             const response = await fetch(button.dataset.webauthnOptions, {
@@ -47,9 +47,6 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
                 : navigator.credentials.get({ publicKey }));
 
             form.elements.webauthn_response.value = JSON.stringify(credential.toJSON());
-            if (form.elements.recovery_code) {
-                form.elements.recovery_code.value = '';
-            }
             if (create || action) {
                 const input = document.createElement('input');
                 input.type = 'hidden';
@@ -59,7 +56,7 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
             }
 
             const password = form.elements.password;
-            if (passwordless) {
+            if (passwordless || verification) {
                 password.value = '';
                 password.required = false;
             }

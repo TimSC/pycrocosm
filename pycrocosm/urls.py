@@ -20,13 +20,12 @@ from django.contrib.auth import views as auth_views
 from objectinfo import views as objectinfo_views
 from pycrocosm import formats
 from users import views as users_views, second_factor_views
+from users.login import AccountLoginView, verify_login
 from users.password_attempts import limit_password_posts
-from users.second_factor_forms import SecondFactorAuthenticationForm
 from overpass import views as overpass_views
 from oauth2 import views as oauth2_views
 
-login_view = limit_password_posts(
-	auth_views.LoginView.as_view(authentication_form=SecondFactorAuthenticationForm))
+login_view = limit_password_posts(AccountLoginView.as_view())
 
 urlpatterns = [
 	# OAuth2 as clients find it: by RFC 8414 discovery, and where JOSM looks
@@ -48,9 +47,11 @@ urlpatterns = [
 	url(r'^api/0\.6/', include('querymap.urls')),
 	url(r'^api', include('api.urls', namespace='api')),
 	url(r'^extra/', include('extra.urls', namespace='extra')),
+	path('admin/login/verify/', verify_login, {'admin': True}, name='admin_login_verification'),
 	url(r'^admin/', admin.site.urls),
 	path('accounts/two-factor/', second_factor_views.settings, name='totp_settings'),
 	path('accounts/two-factor/options/', second_factor_views.settings_options, name='second_factor_options'),
+	path('accounts/login/verify/', verify_login, name='login_verification'),
 	path('accounts/login/key-options/', second_factor_views.login_options, name='security_key_login_options'),
 	url(r'^accounts/login/$', login_view, name='login'),
 	url(r'^accounts/passwordsent/$', auth_views.PasswordResetDoneView.as_view(), name='password_reset_done'),

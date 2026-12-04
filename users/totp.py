@@ -2,9 +2,22 @@ import base64
 import hmac
 import secrets
 import time
+from urllib.parse import quote, urlencode
+
+import segno
+
 
 def new_secret():
     return base64.b32encode(secrets.token_bytes(20)).decode('ascii')
+
+
+def enrollment_qr(username, secret):
+    issuer = 'Pycrocosm'
+    label = f'{quote(issuer, safe="")}:{quote(username, safe="")}'
+    parameters = urlencode({
+        'secret': secret, 'issuer': issuer, 'algorithm': 'SHA1', 'digits': 6, 'period': 30,
+    })
+    return segno.make_qr(f'otpauth://totp/{label}?{parameters}').png_data_uri(scale=5)
 
 
 def code_for_step(secret, step):

@@ -3,6 +3,30 @@
 
 {% block title %}<title>Two-factor authentication</title>{% endblock %}
 
+{% block vendor_scripts %}{% endblock %}
+
+{% block extra_styles %}
+<style>
+.totp-enrollment {
+    max-width: 36rem;
+    padding: 1rem;
+    background-color: #ededed;
+    border-radius: 0.375rem;
+}
+
+.totp-enrollment code {
+    overflow-wrap: anywhere;
+}
+
+.webauthn-enrollment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <h1>Two-factor authentication</h1>
 {% if device %}
@@ -10,6 +34,20 @@
 <p>Verify with your current password and enrolled method to turn it off.</p>
 {% else %}
 <p>Choose one method to protect future sign-ins.</p>
+{% if not webauthn_configured %}
+<p class="alert alert-warning" role="status">
+  Security keys and passkeys are unavailable until the site administrator sets
+  <code>WEBAUTHN_ORIGIN</code>. You can still set up an authenticator app.
+</p>
+{% elif not webauthn_available %}
+<p class="alert alert-warning" role="status">
+  Security keys and passkeys are unavailable at this address. The site
+  administrator must set <code>WEBAUTHN_ORIGIN</code> to match the browser's
+  full HTTPS origin, including any non-default port. For local development
+  over HTTP, use <code>http://localhost:8000</code> in both the setting and
+  the browser, adjusting the port if needed. You can still set up an authenticator app.
+</p>
+{% endif %}
 {% endif %}
 
 {% if device %}
@@ -19,28 +57,33 @@
   {% csrf_token %}
   {{ form.non_field_errors }}
   <p>{{ form.password.errors }}{{ form.password.label_tag }} {{ form.password }}</p>
-  {% if device.method != 'webauthn' %}
-    {% if not device %}
-    <p>To use an authenticator app, add this setup key and enter the current code. Use six digits, a 30-second period, and SHA-1 if your app asks.</p>
-    <p><code>{{ secret }}</code></p>
-    {% endif %}
-    <p>{{ form.totp_code.errors }}{{ form.totp_code.label_tag }} {{ form.totp_code }}</p>
-    {% if device %}
+  {% if not device %}
+  <section class="totp-enrollment" aria-label="Authenticator app">
+    <p>Scan this QR code in your authenticator app, then enter the current code.</p>
+    <p><img src="{{ totp_qr }}" alt="QR code for authenticator app setup" class="img-responsive"></p>
+    <p>Manual setup key <code>{{ secret }}</code></p>
+    <p>Use six digits, a 30-second period, and SHA-1 if your app asks.</p>
+    {{ form.totp_code.errors }}
+    <p>{{ form.totp_code.label_tag }} {{ form.totp_code }}</p>
+    <button type="submit" name="action" value="enable">Enable authenticator app</button>
+  </section>
+  {% elif device.method == 'totp' %}
+    {{ form.totp_code.errors }}
+    <p>{{ form.totp_code.label_tag }} {{ form.totp_code }}</p>
     <button type="submit" name="action" value="disable">Turn off authenticator app</button>
     <button type="submit" name="action" value="recovery-codes">Generate new recovery codes</button>
-    {% else %}
-    <button type="submit" name="action" value="enable">Enable authenticator app</button>
-    {% endif %}
   {% endif %}
 
   {% if webauthn_available %}
     {{ form.webauthn_response }}
     {% url 'second_factor_options' as options_url %}
     {% if not device %}
-    <button type="button" disabled data-webauthn-options="{{ options_url }}"
-            data-webauthn-create="security-key">Add hardware security key</button>
-    <button type="button" disabled data-webauthn-options="{{ options_url }}"
-            data-webauthn-create="passkey">Add passkey</button>
+    <div class="webauthn-enrollment-actions">
+      <button type="button" disabled data-webauthn-options="{{ options_url }}"
+              data-webauthn-create="security-key">Add hardware security key</button>
+      <button type="button" disabled data-webauthn-options="{{ options_url }}"
+              data-webauthn-create="passkey">Add passkey</button>
+    </div>
     {% elif device.method == 'webauthn' %}
     <button type="button" disabled data-webauthn-options="{{ options_url }}"
             data-webauthn-action="disable">Turn off security key or passkey</button>

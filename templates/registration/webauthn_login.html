@@ -1,13 +1,17 @@
 {% load static %}
-{% if form.webauthn_available %}
+{% if verification or form.webauthn_available %}
   {{ form.webauthn_response }}
-  <button type="button" disabled data-webauthn-options="{% url 'security_key_login_options' %}">
-    Verify password with security key or passkey
+  {% if verification %}
+  <button type="button" disabled data-webauthn-options="{% url 'security_key_login_options' %}"
+          data-webauthn-verification>
+    Use security key or passkey
   </button>
+  {% else %}
   <button type="button" disabled data-webauthn-options="{% url 'security_key_login_options' %}"
           data-webauthn-passwordless>
     Sign in without a password
   </button>
+  {% endif %}
   <p data-webauthn-status role="status"></p>
   <script src="{% static 'js/webauthn.js' %}" defer></script>
 {% endif %}

@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -8,15 +9,32 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
+from .login import AdminLoginView
 from .models import SecondFactor, UserData, UserPreference
 from .password_attempts import limit_password_posts
 from .second_factor import remove_factor
-from .second_factor_forms import AdminSecondFactorAuthenticationForm
 
-admin.site.login = limit_password_posts(admin.site.login)
-admin.site.login_form = AdminSecondFactorAuthenticationForm
-admin.site.login_template = "registration/admin_login.html"
+
+@login_not_required
+@never_cache
+@limit_password_posts
+def admin_login(request, extra_context=None):
+    request.current_app = admin.site.name
+    view = AdminLoginView()
+    view.request = request
+    if request.method == 'GET' and admin.site.has_permission(request):
+        return redirect(view.get_success_url())
+
+    return AdminLoginView.as_view(extra_context={
+        **admin.site.each_context(request),
+        'title': 'Log in', 'app_path': request.get_full_path(),
+        **(extra_context or {}),
+    })(request)
+
+
+admin.site.login = admin_login
 
 # Register your models here.
 

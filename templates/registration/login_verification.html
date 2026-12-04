@@ -1,0 +1,20 @@
+{% extends "base_generic.html" %}
+
+{% block title %}<title>Verify your sign-in</title>{% endblock %}
+
+{% block content %}
+<h1>Verify your sign-in</h1>
+<form method="post">
+  {% csrf_token %}
+  <div>
+    {{ form.password.errors }}
+    {{ form.password.label_tag }}
+    {{ form.password }}
+  </div>
+  <button type="submit">Verify</button>
+  {% if webauthn_available %}
+    {% include "registration/webauthn_login.html" with verification=True %}
+  {% endif %}
+</form>
+<p><a href="{% url login_route %}">Back to sign-in</a></p>
+{% endblock %}
