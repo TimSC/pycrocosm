@@ -1,6 +1,7 @@
 import time
 
 from django.contrib.auth.models import Permission, User
+from django.core import mail
 from django.test import Client, TestCase, override_settings
 
 from .models import SecondFactor
@@ -8,11 +9,14 @@ from .recovery_codes import code_hash, enroll
 from .totp import code_for_step
 
 
-@override_settings(LOGIN_RATE_LIMIT_REQUESTS=30)
+@override_settings(
+    LOGIN_RATE_LIMIT_REQUESTS=30,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+)
 class RecoveryCodeTestCase(TestCase):
     def setUp(self):
         self.password = 'example password'
-        self.user = User.objects.create_user('mapper', password=self.password, is_staff=True)
+        self.user = User.objects.create_user('mapper', email='mapper@example.com', password=self.password, is_staff=True)
         self.codes = enroll(self.user, secret='A' * 32)
         self.factor = SecondFactor.objects.get(user=self.user)
         self.credentials = {'username': self.user.username, 'password': self.password}
@@ -29,15 +33,25 @@ class RecoveryCodeTestCase(TestCase):
         self.assertEqual(Client().post(path, {**data, 'passwordless': '1'}).status_code, 200)
 
         client = Client()
-        self.assertEqual(client.post(path, data).status_code, 302)
-        self.assertEqual(Client().post(path, data).status_code, 200)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(client.post(path, data).status_code, 302)
+            self.assertEqual(Client().post(path, data).status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertEqual(mail.outbox[0].subject, 'A recovery code was used')
+        self.assertNotIn(code, mail.outbox[0].body)
         self.factor.refresh_from_db()
         self.assertNotIn(code_hash(code), self.factor.recovery_code_hashes)
 
         settings = '/accounts/two-factor/'
         self.assertContains(client.get(settings), 'Remove lost authenticator')
         self.assertNotContains(client.get(settings), self.codes[1])
-        self.assertEqual(client.post(settings, {'password': self.password, 'action': 'recover'}).status_code, 302)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = client.post(settings, {'password': self.password, 'action': 'recover'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[1].to, [self.user.email])
+        self.assertEqual(mail.outbox[1].subject, 'Two-factor authentication was disabled')
         self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
 
     def test_ordinary_session_cannot_remove_factor_using_recovery_action(self):
@@ -84,7 +98,11 @@ class RecoveryCodeTestCase(TestCase):
         self.assertEqual(self.client.post(disable_path, {'factor': self.factor.pk + 1}).status_code, 200)
         self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
 
-        response = self.client.post(disable_path, {'factor': self.factor.pk})
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(disable_path, {'factor': self.factor.pk})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertEqual(mail.outbox[0].subject, 'Two-factor authentication was disabled')
         self.assertRedirects(response, change_path, fetch_redirect_response=False)
         self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
 

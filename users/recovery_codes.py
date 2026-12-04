@@ -3,6 +3,7 @@ import secrets
 import time
 
 from .models import SecondFactor
+from .security_email import notify_account
 
 
 def new_codes():
@@ -38,6 +39,12 @@ def consume(request, factor, code):
     factor.recovery_code_hashes.remove(digest)
     factor.save(update_fields=['recovery_code_hashes'])
     request.session['second_factor_recovery'] = {'factor': factor.pk, 'expires': int(time.time()) + 600}
+    notify_account(
+        factor.user,
+        'A recovery code was used',
+        'A two-factor recovery code was used to sign in to your Pycrocosm account. '
+        'If this was unexpected, contact your site administrator.',
+    )
     return True
 
 

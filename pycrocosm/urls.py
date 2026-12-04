@@ -14,7 +14,7 @@ Including another URLconf
 	2. Add a URL to urlpatterns:  url(r'^blog/', include('blog.urls'))
 """
 
-from django.urls import include, path, re_path as url
+from django.urls import include, path, re_path as url, reverse_lazy
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from objectinfo import views as objectinfo_views
@@ -55,6 +55,8 @@ urlpatterns = [
 	url(r'^accounts/login/$', login_view, name='login'),
 	url(r'^accounts/passwordsent/$', auth_views.PasswordResetDoneView.as_view(), name='password_reset_done'),
 	url(r'^accounts/passwordchanged/$', auth_views.PasswordChangeDoneView.as_view(), name='password_change_done'),
+	path('accounts/reset/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(
+		success_url=reverse_lazy('accounts:password_reset_complete'))),
 	url(r'^accounts/', include(('django.contrib.auth.urls', 'accounts'), namespace="accounts")),
 	url(r'^register/', include('register.urls', namespace="register")),
 	url(r'^replication/', include('replicate.urls', namespace='replication')),

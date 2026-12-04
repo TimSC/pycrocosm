@@ -86,6 +86,16 @@ then create its table once:
 
 Memcached or Redis are quicker under heavy load, but need another service and a Python package.
 
+### Account email
+
+Password resets and account security notifications use Django's email backend.
+Configure the SMTP host, port, sender address, credentials, and TLS mode in
+`pycrocosm/settings.py` for your mail provider. Set `EMAIL_TIMEOUT` so an
+unavailable relay does not keep a request waiting indefinitely. Test delivery to
+an account mailbox before making the site public. Recovery-code use and 2FA
+removal send email after the database change commits. Delivery failures are
+logged and users can continue signing in.
+
 ### Secure cookies
 
 Behind HTTPS, keep the session and CSRF cookies off plain HTTP:

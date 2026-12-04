@@ -11,6 +11,7 @@ from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 from .models import SecondFactor, UserData, UserPreference
 from .password_attempts import limit_password_posts
+from .second_factor import remove_factor
 from .second_factor_forms import AdminSecondFactorAuthenticationForm
 
 admin.site.login = limit_password_posts(admin.site.login)
@@ -63,7 +64,7 @@ class UserAdmin(BaseUserAdmin):
             return redirect(change_url)
         if request.method == 'POST' and request.POST.get('factor') == str(factor.pk):
             with transaction.atomic():
-                deleted, _ = SecondFactor.objects.filter(pk=factor.pk, user=user).delete()
+                deleted = remove_factor(user, factor)
                 if deleted:
                     self.log_change(request, user, 'Disabled two-factor authentication.')
             if deleted:
