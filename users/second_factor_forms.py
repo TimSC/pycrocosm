@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.admin.forms import AdminAuthenticationForm
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth import authenticate
+from django.contrib.auth.forms import AuthenticationForm, UsernameField
 
 from .second_factor import verify
 from .webauthn import relying_party
@@ -21,11 +22,27 @@ class SecondFactorAuthenticationForm(AuthenticationForm):
     totp_code = code_field()
     webauthn_response = forms.CharField(required=False, max_length=16384, widget=forms.HiddenInput)
 
+    def __init__(self, request=None, *args, **kwargs):
+        super().__init__(request, *args, **kwargs)
+        self.passwordless = self.data.get('passwordless') == '1'
+        if self.passwordless:
+            self.fields['password'].required = False
+
     @property
     def webauthn_available(self):
         return relying_party(self.request) is not None
 
     def clean(self):
+        if self.passwordless:
+            self.user_cache = authenticate(
+                self.request, username=self.cleaned_data.get('username'),
+                webauthn_response=self.cleaned_data.get('webauthn_response'),
+            )
+            if self.user_cache is None:
+                raise forms.ValidationError('Could not sign in without a password. Check your username and key.')
+            self.confirm_login_allowed(self.user_cache)
+            return self.cleaned_data
+
         cleaned_data = super().clean()
         user = self.get_user()
         if user is not None and not verify(self.request, user, cleaned_data):
@@ -43,3 +60,7 @@ class SecondFactorSettingsForm(forms.Form):
     password = forms.CharField(label='Current password', strip=False, widget=forms.PasswordInput)
     totp_code = code_field()
     webauthn_response = forms.CharField(required=False, max_length=16384, widget=forms.HiddenInput)
+
+
+class PasswordlessOptionsForm(forms.Form):
+    username = UsernameField(max_length=150)

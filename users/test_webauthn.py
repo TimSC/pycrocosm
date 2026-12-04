@@ -25,7 +25,7 @@ class WebAuthnTestCase(TestCase):
         self.settings_data = {'password': self.password}
         self.client.force_login(self.user)
 
-    def credential(self, options, *, registration=False, origin='https://testserver'):
+    def credential(self, options, *, registration=False, origin='https://testserver', verified=False):
         client_data = json.dumps({
             'type': 'webauthn.create' if registration else 'webauthn.get',
             'challenge': options['challenge'],
@@ -48,7 +48,8 @@ class WebAuthnTestCase(TestCase):
             }))}
         else:
             # A passkey can report a zero counter on every assertion.
-            auth_data = rp_hash + b'\x01' + bytes(4)
+            flags = b'\x05' if verified else b'\x01'
+            auth_data = rp_hash + flags + bytes(4)
             signature = self.key.sign(auth_data + hashlib.sha256(client_data).digest(),
                                       ec.ECDSA(hashes.SHA256()))
             response = {
@@ -143,3 +144,87 @@ class WebAuthnTestCase(TestCase):
         self.assertEqual(SecondFactor.objects.get(user=self.user), device)
         device.refresh_from_db()
         self.assertEqual(device.method, SecondFactor.Method.TOTP)
+
+
+    def set_passwordless(self, action, *, verified):
+        options = self.settings_options(action).json()
+        response = self.client.post('/accounts/two-factor/', {
+            **self.settings_data, 'action': action,
+            'webauthn_response': self.credential(options, verified=verified),
+        }, secure=True)
+        return options, response
+
+    def passwordless_options(self, client):
+        return client.post('/accounts/login/key-options/', {
+            'username': self.user.username, 'action': 'passwordless',
+        }, secure=True).json()
+
+    def passwordless_data(self, options, *, verified):
+        return {
+            'username': self.user.username, 'passwordless': '1',
+            'webauthn_response': self.credential(options, verified=verified),
+        }
+
+    @override_settings(LOGIN_RATE_LIMIT_REQUESTS=30)
+    def test_eligible_user_can_enable_and_disable_passwordless_sign_in(self):
+        self.enroll('security-key')
+        login = Client()
+        path = '/accounts/login/'
+        self.assertContains(self.client.get('/accounts/two-factor/', secure=True), 'Allow passwordless sign-in')
+        disabled_options = self.passwordless_options(login)
+        self.assertEqual(login.post(path, self.passwordless_data(
+            disabled_options, verified=True,
+        ), secure=True).status_code, 200)
+
+        options, response = self.set_passwordless('enable-passwordless', verified=False)
+        self.assertEqual(options['userVerification'], 'required')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(SecondFactor.objects.get(user=self.user).passwordless)
+
+        _, response = self.set_passwordless('enable-passwordless', verified=True)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(SecondFactor.objects.get(user=self.user).passwordless)
+
+        options = self.passwordless_options(login)
+        self.assertEqual(options['userVerification'], 'required')
+        self.assertEqual(login.post(path, self.passwordless_data(
+            options, verified=False,
+        ), secure=True).status_code, 200)
+
+        options = self.passwordless_options(login)
+        data = self.passwordless_data(options, verified=True)
+        copied_session = Client()
+        copied_session.cookies.update(login.cookies)
+        self.assertEqual(login.post(path, data, secure=True).status_code, 302)
+        self.assertEqual(int(login.session['_auth_user_id']), self.user.pk)
+        self.assertEqual(copied_session.post(path, data, secure=True).status_code, 200)
+
+        admin = Client()
+        options = self.passwordless_options(admin)
+        self.assertEqual(admin.post('/admin/login/', self.passwordless_data(
+            options, verified=True,
+        ), secure=True).status_code, 302)
+
+        pending = Client()
+        options = self.passwordless_options(pending)
+        _, response = self.set_passwordless('disable-passwordless', verified=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(SecondFactor.objects.get(user=self.user).passwordless)
+        self.assertEqual(pending.post(path, self.passwordless_data(
+            options, verified=True,
+        ), secure=True).status_code, 200)
+
+        ordinary = Client()
+        options = self.login_options(ordinary)
+        self.assertEqual(ordinary.post(path, {
+            **self.credentials, 'webauthn_response': self.credential(options),
+        }, secure=True).status_code, 302)
+
+    def test_passwordless_challenge_does_not_replace_another_sessions_challenge(self):
+        self.enroll('passkey')
+        self.set_passwordless('enable-passwordless', verified=True)
+        legit = Client()
+        options = self.passwordless_options(legit)
+        self.passwordless_options(Client())
+        response = legit.post('/accounts/login/', self.passwordless_data(options, verified=True), secure=True)
+        self.assertEqual(response.status_code, 302)

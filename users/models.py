@@ -39,11 +39,13 @@ class SecondFactor(models.Model):
     credential_id = models.BinaryField(null=True, editable=False)
     public_key = models.BinaryField(null=True, editable=False)
     sign_count = models.PositiveBigIntegerField(default=0)
+    passwordless = models.BooleanField(default=False)
 
 
 class WebAuthnChallenge(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
-    value = models.CharField(max_length=86)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    value = models.CharField(max_length=86, unique=True)
+    expires_at = models.DateTimeField(db_index=True)
 
 
 class PasswordAttempt(models.Model):

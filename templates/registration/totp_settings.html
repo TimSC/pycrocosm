@@ -40,6 +40,15 @@
     {% elif device.method == 'webauthn' %}
     <button type="button" disabled data-webauthn-options="{{ options_url }}"
             data-webauthn-action="disable">Turn off security key or passkey</button>
+    {% if device.passwordless %}
+    <p>Passwordless sign-in is enabled for this account.</p>
+    <button type="button" disabled data-webauthn-options="{{ options_url }}"
+            data-webauthn-action="disable-passwordless">Turn off passwordless sign-in</button>
+    {% else %}
+    <p>Passwordless sign-in uses your security key or passkey's own user verification.</p>
+    <button type="button" disabled data-webauthn-options="{{ options_url }}"
+            data-webauthn-action="enable-passwordless">Allow passwordless sign-in</button>
+    {% endif %}
     {% endif %}
     <p data-webauthn-status role="status"></p>
     <script src="{% static 'js/webauthn.js' %}" defer></script>

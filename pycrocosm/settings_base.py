@@ -109,6 +109,11 @@ MIDDLEWARE = [
 	'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+AUTHENTICATION_BACKENDS = (
+	'django.contrib.auth.backends.ModelBackend',
+	'users.authentication.PasswordlessAuthenticationBackend',
+)
+
 ROOT_URLCONF = 'pycrocosm.urls'
 
 TEMPLATES = [

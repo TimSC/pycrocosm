@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 from webauthn.helpers import options_to_json_dict
@@ -11,9 +12,9 @@ from webauthn.helpers import options_to_json_dict
 from .models import SecondFactor
 from .password_attempts import limit_password_posts
 from .second_factor import verify
-from .second_factor_forms import SecondFactorSettingsForm
+from .second_factor_forms import PasswordlessOptionsForm, SecondFactorSettingsForm
 from .totp import matching_step, new_secret
-from .webauthn import issue_options, register, relying_party
+from .webauthn import authentication_options, issue_options, register, relying_party, remember_challenge
 
 
 @login_required
@@ -42,10 +43,17 @@ def settings(request):
         if not request.user.check_password(form.cleaned_data['password']):
             form.add_error('password', 'Enter your current password.')
         elif device and action == 'disable':
-            if verify(request, request.user, form.cleaned_data, disable=True):
+            if verify(request, request.user, form.cleaned_data, purpose='disable'):
                 request.session.pop('totp_enrollment', None)
                 return redirect('totp_settings')
             form.add_error(None, 'Verify with your enrolled second factor and try again.')
+        elif device and action in ('enable-passwordless', 'disable-passwordless'):
+            if verify(request, request.user, form.cleaned_data, purpose=action):
+                return redirect('totp_settings')
+            if action == 'enable-passwordless':
+                form.add_error(None, 'To enable passwordless sign-in, verify locally with your enrolled key or passkey.')
+            else:
+                form.add_error(None, 'Could not verify your enrolled security key or passkey. Try again.')
         elif device is None and action == 'register':
             if register(request, request.user, form.cleaned_data['webauthn_response']):
                 request.session.pop('totp_enrollment', None)
@@ -73,6 +81,9 @@ def settings(request):
 @limit_password_posts
 def login_options(request):
     rp = relying_party(request)
+    if rp and request.POST.get('action') == 'passwordless':
+        return passwordless_options(request, rp[0])
+
     form = AuthenticationForm(request, data=request.POST)
     if rp and form.is_valid():
         user = form.get_user()
@@ -81,6 +92,25 @@ def login_options(request):
             options = issue_options(request, user, rp[0], 'login', device=device)
             return JsonResponse(options_to_json_dict(options))
     return HttpResponseBadRequest('Check your username, password and enrolled sign-in method.')
+
+
+def passwordless_options(request, rp_id):
+    form = PasswordlessOptionsForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest('Enter your username.')
+    username = form.cleaned_data['username']
+    device = SecondFactor.objects.select_related('user').filter(
+        user__username=username, user__is_active=True,
+        method=SecondFactor.Method.WEBAUTHN, passwordless=True,
+    ).first()
+    if device:
+        options = issue_options(request, device.user, rp_id, 'passwordless', device=device)
+    else:
+        # Use the same response shape for accounts without passwordless sign-in.
+        placeholder = salted_hmac('webauthn-passwordless', username, algorithm='sha256').digest()
+        options = authentication_options(rp_id, placeholder, 'passwordless')
+        remember_challenge(request, None, options.challenge, 'passwordless')
+    return JsonResponse(options_to_json_dict(options))
 
 
 @login_required
@@ -98,8 +128,11 @@ def settings_options(request):
     action = request.POST.get('action')
     if device is None and action in ('security-key', 'passkey'):
         options = issue_options(request, user, rp[0], 'register', hardware=action == 'security-key')
-    elif action == 'disable' and device and device.method == SecondFactor.Method.WEBAUTHN:
-        options = issue_options(request, user, rp[0], 'disable', device=device)
+    elif (
+        device and device.method == SecondFactor.Method.WEBAUTHN
+        and action in ('disable', 'enable-passwordless', 'disable-passwordless')
+    ):
+        options = issue_options(request, user, rp[0], action, device=device)
     else:
         return HttpResponseBadRequest('Reload the settings page to check your enrolled method.')
     return JsonResponse(options_to_json_dict(options))

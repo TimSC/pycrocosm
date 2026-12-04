@@ -346,6 +346,13 @@ Once enrolled, users supply their password and second factor at website and admi
 sign-in. They can switch methods by verifying and
 turning off the current method before enrolling the new one.
 
+Once a security key or passkey is enrolled, users can allow passwordless
+sign-in from the same settings page. Enabling it requires the current
+password and a key or passkey that can verify the user locally. At sign-in,
+enter the username and select **Sign in without a password**. The authenticator
+handles its own PIN, biometric, or device unlock. Users can turn off passwordless
+sign-in from settings and keep their enrolled second factor.
+
 WebAuthn uses the `webauthn` Python package and the browser's WebAuthn API.
 The configured site must be opened in a browser that supports WebAuthn's JSON
 credential methods.

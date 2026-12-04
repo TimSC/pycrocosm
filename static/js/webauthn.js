@@ -3,7 +3,8 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
         const form = button.form;
         const status = form.querySelector('[data-webauthn-status]');
         const create = button.dataset.webauthnCreate;
-        const action = button.dataset.webauthnAction;
+        const passwordless = button.hasAttribute('data-webauthn-passwordless');
+        const action = passwordless ? 'passwordless' : button.dataset.webauthnAction;
         const parseOptions = create
             ? window.PublicKeyCredential?.parseCreationOptionsFromJSON
             : window.PublicKeyCredential?.parseRequestOptionsFromJSON;
@@ -12,7 +13,7 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
             status.textContent = 'This browser does not support security keys and passkeys on this page.';
             return;
         }
-        if (!form.reportValidity()) {
+        if (!(passwordless ? form.elements.username.reportValidity() : form.reportValidity())) {
             return;
         }
 
@@ -24,6 +25,9 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
             const data = new FormData(form);
             if (create || action) {
                 data.set('action', create || action);
+            }
+            if (passwordless) {
+                data.delete('password');
             }
             const response = await fetch(button.dataset.webauthnOptions, {
                 method: 'POST',
@@ -45,9 +49,15 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
             if (create || action) {
                 const input = document.createElement('input');
                 input.type = 'hidden';
-                input.name = 'action';
-                input.value = create ? 'register' : action;
+                input.name = passwordless ? 'passwordless' : 'action';
+                input.value = passwordless ? '1' : (create ? 'register' : action);
                 form.append(input);
+            }
+
+            const password = form.elements.password;
+            if (passwordless) {
+                password.value = '';
+                password.required = false;
             }
             form.requestSubmit();
         } catch {

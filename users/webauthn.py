@@ -1,7 +1,9 @@
-import time
+from datetime import timedelta
+from random import randrange
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.utils import timezone
 from webauthn import (
     generate_authentication_options,
     generate_registration_options,
@@ -22,6 +24,7 @@ from webauthn.helpers.structs import (
     PublicKeyCredentialDescriptor,
     PublicKeyCredentialHint,
     ResidentKeyRequirement,
+    UserVerificationRequirement,
 )
 
 from .models import SecondFactor, WebAuthnChallenge
@@ -40,6 +43,21 @@ def relying_party(request):
     return None
 
 
+USER_VERIFICATION_REQUIRED = {'passwordless', 'enable-passwordless'}
+CHALLENGE_LIFETIME = timedelta(minutes=5)
+
+
+def authentication_options(rp_id, credential_id, purpose):
+    return generate_authentication_options(
+        rp_id=rp_id,
+        allow_credentials=[PublicKeyCredentialDescriptor(id=credential_id)],
+        user_verification=(
+            UserVerificationRequirement.REQUIRED if purpose in USER_VERIFICATION_REQUIRED
+            else UserVerificationRequirement.PREFERRED
+        ),
+    )
+
+
 def issue_options(request, user, rp_id, purpose, *, device=None, hardware=False):
     if purpose == 'register':
         selection = AuthenticatorSelectionCriteria(
@@ -52,26 +70,34 @@ def issue_options(request, user, rp_id, purpose, *, device=None, hardware=False)
             hints=[PublicKeyCredentialHint.SECURITY_KEY] if hardware else None,
         )
     else:
-        options = generate_authentication_options(
-            rp_id=rp_id, allow_credentials=[PublicKeyCredentialDescriptor(id=bytes(device.credential_id))],
-        )
+        options = authentication_options(rp_id, bytes(device.credential_id), purpose)
 
-    value = bytes_to_base64url(options.challenge)
-    WebAuthnChallenge.objects.update_or_create(user=user, defaults={'value': value})
-    request.session['webauthn_challenge'] = {
-        'user': user.pk, 'purpose': purpose, 'value': value, 'expires': int(time.time()) + 300,
-    }
+    remember_challenge(request, user.pk, options.challenge, purpose)
     return options
+
+
+def remember_challenge(request, user_id, challenge, purpose):
+    value = bytes_to_base64url(challenge)
+    now = timezone.now()
+    if randrange(100) == 0:
+        WebAuthnChallenge.objects.filter(expires_at__lte=now).delete()
+    previous = request.session.get('webauthn_challenge')
+    if previous and previous['user'] is not None:
+        WebAuthnChallenge.objects.filter(user_id=previous['user'], value=previous['value']).delete()
+    if user_id is not None:
+        WebAuthnChallenge.objects.create(user_id=user_id, value=value, expires_at=now + CHALLENGE_LIFETIME)
+    request.session['webauthn_challenge'] = {'user': user_id, 'purpose': purpose, 'value': value}
 
 
 def consume_challenge(request, user, purpose):
     challenge = request.session.pop('webauthn_challenge', None)
     if (
         not challenge or challenge['user'] != user.pk or challenge['purpose'] != purpose
-        or challenge['expires'] <= time.time()
     ):
         return None
-    deleted, _ = WebAuthnChallenge.objects.filter(user=user, value=challenge['value']).delete()
+    deleted, _ = WebAuthnChallenge.objects.filter(
+        user=user, value=challenge['value'], expires_at__gt=timezone.now(),
+    ).delete()
     if deleted:
         return base64url_to_bytes(challenge['value'])
     return None
@@ -122,6 +148,7 @@ def verify(request, device, response, purpose):
             expected_rp_id=rp[0], expected_origin=rp[1],
             credential_public_key=bytes(device.public_key),
             credential_current_sign_count=device.sign_count,
+            require_user_verification=purpose in USER_VERIFICATION_REQUIRED,
         )
     except (WebAuthnException, ValueError, TypeError):
         return False
