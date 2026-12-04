@@ -37,8 +37,9 @@ class TOTPTestCase(TestCase):
 
         settings_data['password'] = self.password
         with patch('users.second_factor_views.time.time', return_value=self.step * 30):
-            self.assertRedirects(self.client.post('/accounts/two-factor/', settings_data),
-                                 '/accounts/two-factor/', fetch_redirect_response=False)
+            response = self.client.post('/accounts/two-factor/', settings_data)
+            self.assertTemplateUsed(response, 'registration/recovery_codes.html')
+            self.assertEqual(len(response.context['codes']), 10)
             settings_data['action'] = 'disable'
             self.client.post('/accounts/two-factor/', settings_data)
             self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())

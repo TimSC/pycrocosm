@@ -362,8 +362,16 @@ authentication is available to accounts without a second factor. Enrollment
 takes effect on subsequent sign-ins. Existing sessions and issued OAuth2 tokens
 remain valid.
 
-If a user loses their authenticator, a site operator can verify their identity
-and remove the matching `users.models.SecondFactor` record using the Django
-management shell. The user can then sign in and enroll again. Database and
-backup access should be restricted because the factor table contains TOTP
-setup keys.
+New enrollments display ten single-use recovery codes. Save them somewhere
+safe. To recover access after losing the authenticator, sign in with the account
+password and one recovery code. The settings page then allows removal of the lost
+authenticator for ten minutes. Users with an existing enrollment can generate
+codes from settings by verifying their password and enrolled authenticator.
+Generating a new set invalidates any remaining old codes.
+
+If a user loses both their authenticator and recovery codes, a superuser can
+verify their identity and remove the enrollment using the **Two-factor
+authentication** section on their Django admin user page. Select **Disable
+two-factor authentication** and confirm. This also revokes recovery codes and passwordless
+sign-in. Database and backup access should be restricted because the factor
+table contains TOTP setup keys.

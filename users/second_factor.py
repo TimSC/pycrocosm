@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from . import totp, webauthn
+from . import recovery_codes, totp, webauthn
 from .models import SecondFactor
 
 
@@ -10,8 +10,18 @@ def verify(request, user, data, *, purpose='login'):
     if device is None:
         return purpose == 'login'
 
+    if purpose == 'recover':
+        if not recovery_codes.can_remove(request, device):
+            return False
+        device.delete()
+        request.session.pop('second_factor_recovery', None)
+        return True
+
+    if purpose == 'login' and data.get('recovery_code'):
+        return recovery_codes.consume(request, device, data['recovery_code'])
+
     if device.method == SecondFactor.Method.TOTP:
-        valid = purpose in ('login', 'disable') and totp.verify(device, data.get('totp_code', ''))
+        valid = purpose in ('login', 'disable', 'recovery-codes') and totp.verify(device, data.get('totp_code', ''))
     elif device.method == SecondFactor.Method.WEBAUTHN:
         if purpose == 'passwordless' and not device.passwordless:
             return False
@@ -25,3 +35,10 @@ def verify(request, user, data, *, purpose='login'):
         device.passwordless = purpose == 'enable-passwordless'
         device.save(update_fields=['passwordless'])
     return valid
+
+
+@transaction.atomic
+def regenerate_recovery_codes(request, user, data):
+    if verify(request, user, data, purpose='recovery-codes'):
+        return recovery_codes.replace_codes(SecondFactor.objects.get(user=user))
+    return None

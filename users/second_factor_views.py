@@ -11,7 +11,8 @@ from webauthn.helpers import options_to_json_dict
 
 from .models import SecondFactor
 from .password_attempts import limit_password_posts
-from .second_factor import verify
+from .recovery_codes import can_remove, enroll
+from .second_factor import regenerate_recovery_codes, verify
 from .second_factor_forms import PasswordlessOptionsForm, SecondFactorSettingsForm
 from .totp import matching_step, new_secret
 from .webauthn import authentication_options, issue_options, register, relying_party, remember_challenge
@@ -42,10 +43,15 @@ def settings(request):
         action = request.POST.get('action')
         if not request.user.check_password(form.cleaned_data['password']):
             form.add_error('password', 'Enter your current password.')
-        elif device and action == 'disable':
-            if verify(request, request.user, form.cleaned_data, purpose='disable'):
+        elif device and action in ('disable', 'recover'):
+            if verify(request, request.user, form.cleaned_data, purpose=action):
                 request.session.pop('totp_enrollment', None)
                 return redirect('totp_settings')
+            form.add_error(None, 'Verify with your enrolled second factor and try again.')
+        elif device and action == 'recovery-codes':
+            codes = regenerate_recovery_codes(request, request.user, form.cleaned_data)
+            if codes:
+                return render(request, 'registration/recovery_codes.html', {'codes': codes})
             form.add_error(None, 'Verify with your enrolled second factor and try again.')
         elif device and action in ('enable-passwordless', 'disable-passwordless'):
             if verify(request, request.user, form.cleaned_data, purpose=action):
@@ -55,17 +61,18 @@ def settings(request):
             else:
                 form.add_error(None, 'Could not verify your enrolled security key or passkey. Try again.')
         elif device is None and action == 'register':
-            if register(request, request.user, form.cleaned_data['webauthn_response']):
+            codes = register(request, request.user, form.cleaned_data['webauthn_response'])
+            if codes:
                 request.session.pop('totp_enrollment', None)
-                return redirect('totp_settings')
+                return render(request, 'registration/recovery_codes.html', {'codes': codes})
             form.add_error(None, 'Could not register your security key or passkey. Start setup again.')
         elif device is None and action == 'enable':
             step = matching_step(secret, code, int(time.time()))
             if step is not None:
-                SecondFactor.objects.get_or_create(
-                    user=request.user, defaults={'secret': secret, 'last_step': step},
-                )
+                codes = enroll(request.user, secret=secret, last_step=step)
                 request.session.pop('totp_enrollment', None)
+                if codes:
+                    return render(request, 'registration/recovery_codes.html', {'codes': codes})
                 return redirect('totp_settings')
             form.add_error('totp_code', 'Enter a current code for the setup key shown below.')
         else:
@@ -73,6 +80,7 @@ def settings(request):
 
     return render(request, 'registration/totp_settings.html', {
         'form': form, 'device': device, 'secret': secret, 'webauthn_available': rp is not None,
+        'can_remove_lost_factor': can_remove(request, device),
     })
 
 
@@ -130,7 +138,7 @@ def settings_options(request):
         options = issue_options(request, user, rp[0], 'register', hardware=action == 'security-key')
     elif (
         device and device.method == SecondFactor.Method.WEBAUTHN
-        and action in ('disable', 'enable-passwordless', 'disable-passwordless')
+        and action in ('disable', 'enable-passwordless', 'disable-passwordless', 'recovery-codes')
     ):
         options = issue_options(request, user, rp[0], action, device=device)
     else:

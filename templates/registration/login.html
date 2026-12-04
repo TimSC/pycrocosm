@@ -34,6 +34,12 @@
 </div>
 
 <div>
+  {{ form.recovery_code.errors }}
+  {{ form.recovery_code.label_tag }}
+  {{ form.recovery_code }}
+</div>
+
+<div>
   <input type="submit" value="login" />
   <input type="hidden" name="next" value="{{ next }}" />
 </div>

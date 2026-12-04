@@ -73,7 +73,8 @@ class WebAuthnTestCase(TestCase):
             **self.settings_data, 'action': 'register',
             'webauthn_response': self.credential(options, registration=True),
         }, secure=True)
-        self.assertRedirects(response, '/accounts/two-factor/', fetch_redirect_response=False)
+        self.assertTemplateUsed(response, 'registration/recovery_codes.html')
+        self.assertEqual(len(response.context['codes']), 10)
         self.assertEqual(SecondFactor.objects.get(user=self.user).method, SecondFactor.Method.WEBAUTHN)
         return options
 

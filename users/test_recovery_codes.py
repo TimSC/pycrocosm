@@ -1,0 +1,100 @@
+import time
+
+from django.contrib.auth.models import Permission, User
+from django.test import Client, TestCase, override_settings
+
+from .models import SecondFactor
+from .recovery_codes import code_hash, enroll
+from .totp import code_for_step
+
+
+@override_settings(LOGIN_RATE_LIMIT_REQUESTS=30)
+class RecoveryCodeTestCase(TestCase):
+    def setUp(self):
+        self.password = 'example password'
+        self.user = User.objects.create_user('mapper', password=self.password, is_staff=True)
+        self.codes = enroll(self.user, secret='A' * 32)
+        self.factor = SecondFactor.objects.get(user=self.user)
+        self.credentials = {'username': self.user.username, 'password': self.password}
+
+    def test_codes_require_password_are_single_use_and_allow_self_service_recovery(self):
+        code = self.codes[0]
+        self.assertIn(code_hash(code), self.factor.recovery_code_hashes)
+        self.assertNotIn(code, self.factor.recovery_code_hashes)
+
+        data = {**self.credentials, 'recovery_code': code}
+        path = '/accounts/login/'
+        self.assertEqual(Client().post(path, {**data, 'password': 'wrong'}).status_code, 200)
+        self.assertEqual(Client().post(path, {**data, 'password': ''}).status_code, 200)
+        self.assertEqual(Client().post(path, {**data, 'passwordless': '1'}).status_code, 200)
+
+        client = Client()
+        self.assertEqual(client.post(path, data).status_code, 302)
+        self.assertEqual(Client().post(path, data).status_code, 200)
+        self.factor.refresh_from_db()
+        self.assertNotIn(code_hash(code), self.factor.recovery_code_hashes)
+
+        settings = '/accounts/two-factor/'
+        self.assertContains(client.get(settings), 'Remove lost authenticator')
+        self.assertNotContains(client.get(settings), self.codes[1])
+        self.assertEqual(client.post(settings, {'password': self.password, 'action': 'recover'}).status_code, 302)
+        self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
+
+    def test_ordinary_session_cannot_remove_factor_using_recovery_action(self):
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get('/accounts/two-factor/'), 'Remove lost authenticator')
+        response = self.client.post('/accounts/two-factor/', {'password': self.password, 'action': 'recover'})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
+
+    def test_regenerating_codes_requires_authenticator_and_invalidates_old_codes(self):
+        self.client.force_login(self.user)
+        path = '/accounts/two-factor/'
+        data = {'password': self.password, 'action': 'recovery-codes'}
+        self.assertNotContains(self.client.post(path, data), 'Save your recovery codes')
+
+        data['totp_code'] = code_for_step(self.factor.secret, int(time.time()) // 30)
+        response = self.client.post(path, data)
+        self.assertTemplateUsed(response, 'registration/recovery_codes.html')
+        self.assertIn('no-store', response['Cache-Control'])
+        new_code = response.context['codes'][0]
+        self.assertNotContains(self.client.get(path), new_code)
+        login = Client()
+        login_path = '/accounts/login/'
+        self.assertEqual(login.post(login_path, {
+            **self.credentials, 'recovery_code': self.codes[0],
+        }).status_code, 200)
+        self.assertEqual(login.post(login_path, {
+            **self.credentials, 'recovery_code': new_code,
+        }).status_code, 302)
+
+    def test_superuser_can_remove_factor_without_seeing_secrets(self):
+        admin = User.objects.create_superuser('root', password='example password')
+        self.client.force_login(admin)
+        change_path = f'/admin/auth/user/{self.user.pk}/change/'
+        disable_path = f'/admin/auth/user/{self.user.pk}/disable-two-factor/'
+        self.assertContains(self.client.get(change_path), disable_path)
+
+        response = self.client.get(disable_path)
+        self.assertContains(response, 'Disable two-factor authentication')
+        self.assertNotContains(response, self.factor.secret)
+        self.assertNotContains(response, self.factor.recovery_code_hashes[0])
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
+
+        self.assertEqual(self.client.post(disable_path, {'factor': self.factor.pk + 1}).status_code, 200)
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
+
+        response = self.client.post(disable_path, {'factor': self.factor.pk})
+        self.assertRedirects(response, change_path, fetch_redirect_response=False)
+        self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
+
+    def test_staff_cannot_remove_factor_with_forged_request(self):
+        staff = User.objects.create_user('staff', password='example password', is_staff=True)
+        staff.user_permissions.set(Permission.objects.filter(codename__in=['change_user', 'delete_secondfactor']))
+        self.client.force_login(staff)
+
+        change_path = f'/admin/auth/user/{self.user.pk}/change/'
+        disable_path = f'/admin/auth/user/{self.user.pk}/disable-two-factor/'
+        self.assertNotContains(self.client.get(change_path), disable_path)
+        self.assertEqual(self.client.post(disable_path, {'factor': self.factor.pk}).status_code, 403)
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())

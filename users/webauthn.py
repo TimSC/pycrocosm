@@ -27,6 +27,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
+from .recovery_codes import enroll
 from .models import SecondFactor, WebAuthnChallenge
 
 
@@ -107,25 +108,22 @@ def register(request, user, response):
     rp = relying_party(request)
     challenge = consume_challenge(request, user, 'register')
     if not rp or not challenge or not response:
-        return False
+        return None
     try:
         parsed = parse_registration_credential_json(response)
         if parse_client_data_json(parsed.response.client_data_json).cross_origin:
-            return False
+            return None
         credential = verify_registration_response(
             credential=parsed, expected_challenge=challenge,
             expected_rp_id=rp[0], expected_origin=rp[1],
         )
     except (WebAuthnException, ValueError, TypeError):
-        return False
+        return None
 
-    _, created = SecondFactor.objects.get_or_create(user=user, defaults={
-        'method': SecondFactor.Method.WEBAUTHN,
-        'credential_id': credential.credential_id,
-        'public_key': credential.credential_public_key,
-        'sign_count': credential.sign_count,
-    })
-    return created
+    return enroll(
+        user, method=SecondFactor.Method.WEBAUTHN, credential_id=credential.credential_id,
+        public_key=credential.credential_public_key, sign_count=credential.sign_count,
+    )
 
 
 def verify(request, device, response, purpose):

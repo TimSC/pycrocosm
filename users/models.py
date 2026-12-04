@@ -40,6 +40,7 @@ class SecondFactor(models.Model):
     public_key = models.BinaryField(null=True, editable=False)
     sign_count = models.PositiveBigIntegerField(default=0)
     passwordless = models.BooleanField(default=False)
+    recovery_code_hashes = models.JSONField(default=list, editable=False)
 
 
 class WebAuthnChallenge(models.Model):

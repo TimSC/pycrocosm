@@ -23,6 +23,7 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
 
         try {
             const data = new FormData(form);
+            data.delete('recovery_code');
             if (create || action) {
                 data.set('action', create || action);
             }
@@ -46,6 +47,9 @@ for (const button of document.querySelectorAll('[data-webauthn-options]')) {
                 : navigator.credentials.get({ publicKey }));
 
             form.elements.webauthn_response.value = JSON.stringify(credential.toJSON());
+            if (form.elements.recovery_code) {
+                form.elements.recovery_code.value = '';
+            }
             if (create || action) {
                 const input = document.createElement('input');
                 input.type = 'hidden';

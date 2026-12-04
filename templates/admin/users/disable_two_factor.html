@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Disable two-factor authentication for <strong>{{ account.get_username }}</strong>? This revokes their recovery codes and passwordless sign-in.</p>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="factor" value="{{ factor.pk }}">
+  <div class="submit-row">
+    <input type="submit" value="Disable two-factor authentication" class="default">
+    <a href="{{ change_url }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

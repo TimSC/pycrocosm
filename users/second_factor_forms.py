@@ -20,6 +20,10 @@ def code_field():
 
 class SecondFactorAuthenticationForm(AuthenticationForm):
     totp_code = code_field()
+    recovery_code = forms.CharField(
+        required=False, max_length=64, label='Recovery code',
+        widget=forms.PasswordInput(attrs={'autocomplete': 'off'}),
+    )
     webauthn_response = forms.CharField(required=False, max_length=16384, widget=forms.HiddenInput)
 
     def __init__(self, request=None, *args, **kwargs):
@@ -47,7 +51,7 @@ class SecondFactorAuthenticationForm(AuthenticationForm):
         user = self.get_user()
         if user is not None and not verify(self.request, user, cleaned_data):
             raise forms.ValidationError(
-                'Use your enrolled security key or passkey, or enter a current, unused authenticator code.'
+                'Verify with your enrolled authenticator or enter an unused recovery code.'
             )
         return cleaned_data
 
