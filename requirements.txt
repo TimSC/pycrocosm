@@ -1,16 +1,16 @@
 # The web application and its API
-django==6.1.2
-djangorestframework==3.18.3
+django>=6.1.4,<6.2
+djangorestframework>=3.18.3,<3.19
 # Reads uploaded and fetched XML without its entity tricks
-defusedxml==0.7.1
+defusedxml>=0.7.1,<0.8
 # PostgreSQL, for Django and the edit notification server's LISTEN
-psycopg2-binary==2.9.13
+psycopg2-binary>=2.9.13,<2.10
 # The production application server (see PRODUCTION.md)
-gunicorn==26.2.0
+gunicorn>=26.2.0,<26.3
 # The time zone database, where the system has none (Windows); the Docker
 # image has the system's, and the site runs in UTC
 tzdata
 # The edit notification protocol, and edit activity as msgpack
-msgpack==1.2.3
+msgpack>=1.2.3,<1.3
 # FIDO2 security keys and passkeys
-webauthn==3.0.1
+webauthn>=3.0.1,<3.1
