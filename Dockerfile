@@ -1,7 +1,7 @@
 # Based on https://testdriven.io/blog/dockerizing-django-with-postgres-gunicorn-and-nginx/
 # pull official base image
 # Pin the Debian release: pgmap needs libpqxx 7.x, and later releases ship libpqxx 8.
-FROM python:3.14-slim-trixie
+FROM python:3.14.4-slim-trixie
 
 # https://rtfm.co.ua/en/docker-configure-tzdata-and-timezone-during-build/
 ENV TZ=Europe/London

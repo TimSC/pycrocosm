@@ -1,90 +1,60 @@
-# Python CircleCI 2.0 configuration file
+# CircleCI 2.1 configuration.
 #
-# Check https://circleci.com/docs/2.0/language-python/ for more details
-#
-version: 2.0
+# Builds the same Docker image as development (Dockerfile) and runs the tests
+# in it against a PostGIS container (docker-compose.ci.yml), so CI exercises
+# the real build rather than a separate hand-maintained one.
+version: 2.1
+
 jobs:
-  build:
-    docker:
-      - image: cimg/python:3.12.7
-        environment:
-          PGUSER: root
-          POSTGRES_USER: postgres
-
-    working_directory: ~/repo
-
+  test:
+    machine:
+      image: ubuntu-2404:current
+    environment:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
     steps:
       - checkout
 
       - run:
-          name: Install submodules from git
+          name: Fetch submodules
           command: |
             git submodule sync --recursive
             git submodule update --recursive --init
 
       - run:
-          name: Install apt packages
+          name: Create configuration from templates
           command: |
-            sudo apt -qq update
-            sudo apt install -y git cmake python3-dev libpqxx-dev libexpat1-dev python3-pip libboost-filesystem-dev libboost-program-options-dev build-essential libpcre3-dev libprotobuf-dev zlib1g-dev libboost-iostreams-dev swig rapidjson-dev libprotobuf-dev protobuf-compiler
+            cp env.template .env
+            cp pycrocosm/settings.py.template pycrocosm/settings.py
 
       - run:
-          name: Build pgmap
-          command: |
-            cd pgmap
-            cd cppo5m
-            protoc -I=proto proto/osmformat.proto --cpp_out=pbf
-            protoc -I=proto proto/fileformat.proto --cpp_out=pbf
-            cd ..
-            python3 setup.py build
-            pip3 install .
-            make quickinit
-            cd ..
+          name: Build image
+          command: docker compose build web
 
       - run:
-          name: Install postgis
-          command: |
-            sudo apt install -y postgresql postgis postgresql-14-postgis-3 postgresql-14-postgis-3-scripts
-
-      - run:
-          name: Wait for Postgres to start
-          command: |
-            sudo service postgresql start
-            dockerize -wait tcp://localhost:5432 -timeout 1m
+          name: Start PostGIS
+          command: docker compose up -d --wait db
 
       - run:
           name: Initialize map database
           command: |
-            cd pgmap
-            sudo chmod a+rw .
-            sudo su postgres -c "./quickinit"
-            cd ..
+            docker compose exec -T db psql -v ON_ERROR_STOP=1 -U pycrocosm -d db_settings \
+              -c "CREATE DATABASE db_map TEMPLATE template_postgis;"
+            docker compose run --rm web python3 .circleci/init_map_db.py
 
       - run:
-          name: install dependencies
-          command: |
-            pip3 install -r requirements.txt
+          name: Migrate settings database
+          command: docker compose run --rm web python3 manage.py migrate
 
       - run:
-          name: initialise django database and do migration
-          command: |
-            sudo su postgres -c "psql -c \"CREATE DATABASE db_settings;\""
-            sudo su postgres -c "psql -c \"GRANT ALL PRIVILEGES ON DATABASE db_settings to pycrocosm;\""
-            cp pycrocosm/settings.py.template pycrocosm/settings.py
-            python3 manage.py migrate
+          name: Run tests
+          command: docker compose run --rm web python3 manage.py test --keepdb
 
-        
-      # run tests!
-      # this example uses Django's built-in test-runner
-      # other common Python testing frameworks include pytest and nose
-      # https://pytest.org
-      # https://nose.readthedocs.io
       - run:
-          name: run tests
-          command: |
-            python3 manage.py test --keep
+          name: Database logs
+          when: on_fail
+          command: docker compose logs db
 
-      - store_artifacts:
-          path: test-reports
-          destination: test-reports
-          
+workflows:
+  test:
+    jobs:
+      - test

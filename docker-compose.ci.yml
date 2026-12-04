@@ -1,0 +1,31 @@
+# Adds a throwaway PostGIS server for running the tests, used by CircleCI and
+# usable locally too:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --wait db
+#   docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm web python3 manage.py test
+#
+# The database lives only in the container, so nothing on the host is touched.
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: pycrocosm
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: db_settings
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pycrocosm -d db_settings"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  web:
+    depends_on:
+      db:
+        condition: service_healthy
+    # These take precedence over the values read from .env.
+    environment:
+      DJANGO_DB_HOST: db
+      DJANGO_DB_PORT: "5432"
+      DJANGO_DB_USER: pycrocosm
+      DJANGO_DB_PASSWORD: password
+      DJANGO_MAP_DB_NAME: db_map
