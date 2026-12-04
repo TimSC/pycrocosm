@@ -376,6 +376,7 @@ Generating a new set invalidates any remaining old codes.
 If a user loses both their authenticator and recovery codes, a superuser can
 verify their identity and remove the enrollment using the **Two-factor
 authentication** section on their Django admin user page. Select **Disable
-two-factor authentication** and confirm. This also revokes recovery codes and passwordless
+two-factor authentication** and confirm. An operator with management shell access can also run
+`python manage.py disable_2fa USERNAME` with the exact username. Either action revokes recovery codes and passwordless
 sign-in. Database and backup access should be restricted because the factor
 table contains TOTP setup keys.

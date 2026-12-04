@@ -1,7 +1,9 @@
 import time
+from io import StringIO
 
 from django.contrib.auth.models import Permission, User
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.test import Client, TestCase, override_settings
 
 from .models import SecondFactor
@@ -115,4 +117,25 @@ class RecoveryCodeTestCase(TestCase):
         disable_path = f'/admin/auth/user/{self.user.pk}/disable-two-factor/'
         self.assertNotContains(self.client.get(change_path), disable_path)
         self.assertEqual(self.client.post(disable_path, {'factor': self.factor.pk}).status_code, 403)
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
+
+
+    def test_command_disables_only_the_named_account_and_notifies_once(self):
+        other = User.objects.create_user('other')
+        enroll(other, secret='B' * 32)
+        out = StringIO()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command('disable_2fa', self.user.username, stdout=out)
+            call_command('disable_2fa', self.user.username, stdout=out)
+
+        self.assertIn("Disabled two-factor authentication for 'mapper'.", out.getvalue())
+        self.assertIn("already disabled", out.getvalue())
+        self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
+        self.assertTrue(SecondFactor.objects.filter(user=other).exists())
+        self.assertEqual([message.to for message in mail.outbox], [[self.user.email]])
+
+    def test_command_rejects_an_unknown_username(self):
+        with self.assertRaisesMessage(CommandError, "No user with username 'missing'."):
+            call_command('disable_2fa', 'missing')
         self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
