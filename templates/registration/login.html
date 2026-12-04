@@ -2,9 +2,7 @@
 
 {% block content %}
 
-{% if form.errors %}
-<p>Your username and password didn't match. Please try again.</p>
-{% endif %}
+{{ form.non_field_errors }}
 
 {% if next %}
     {% if user.is_authenticated %}
@@ -19,12 +17,21 @@
 {% csrf_token %}
 
 <div>
+  {{ form.username.errors }}
   <td>{{ form.username.label_tag }}</td>
   <td>{{ form.username }}</td>
 </div>
 <div>
+  {{ form.password.errors }}
   <td>{{ form.password.label_tag }}</td>
   <td>{{ form.password }}</td>
+</div>
+
+<div>
+  {{ form.totp_code.errors }}
+  {{ form.totp_code.label_tag }}
+  {{ form.totp_code }}
+  <p>Fill this in if you enabled two-factor authentication.</p>
 </div>
 
 <div>

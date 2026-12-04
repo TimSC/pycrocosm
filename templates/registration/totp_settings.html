@@ -1,0 +1,24 @@
+{% extends "base_generic.html" %}
+
+{% block title %}<title>Two-factor authentication</title>{% endblock %}
+
+{% block content %}
+<h1>Two-factor authentication</h1>
+{% if enabled %}
+<p>Two-factor authentication is enabled. Enter your password and a fresh authenticator code to disable it.</p>
+{% else %}
+<p>Add a time-based account in your authenticator app and enter this setup key. Use six digits, a 30-second period, and SHA-1 if your app asks.</p>
+<p><code>{{ secret }}</code></p>
+<p>Enter your password and a code from the app to finish setup.</p>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  {% if enabled %}
+  <button type="submit" name="action" value="disable">Disable two-factor authentication</button>
+  {% else %}
+  <button type="submit" name="action" value="enable">Enable two-factor authentication</button>
+  {% endif %}
+</form>
+<p><a href="/">Back to home</a></p>
+{% endblock %}

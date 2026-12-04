@@ -23,3 +23,11 @@ class UserPreference(models.Model):
 	key = models.CharField(max_length=255)
 	value = models.CharField(max_length=255)
 
+
+
+class TOTPDevice(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    secret = models.CharField(max_length=32, editable=False)
+    last_step = models.BigIntegerField(default=-1)
+    failures = models.PositiveSmallIntegerField(default=0)
+    retry_at = models.BigIntegerField(default=0)

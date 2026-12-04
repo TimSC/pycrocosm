@@ -20,12 +20,13 @@ from django.contrib.auth import views as auth_views
 from objectinfo import views as objectinfo_views
 from pycrocosm.ratelimit import rate_limit
 from pycrocosm import formats
-from users import views as users_views
+from users import views as users_views, totp_views
+from users.totp_forms import TOTPAuthenticationForm
 from overpass import views as overpass_views
 from oauth2 import views as oauth2_views
 
 login_view = rate_limit("login", "LOGIN_RATE_LIMIT_REQUESTS", "LOGIN_RATE_LIMIT_WINDOW_SECONDS")(
-	auth_views.LoginView.as_view())
+	auth_views.LoginView.as_view(authentication_form=TOTPAuthenticationForm))
 
 urlpatterns = [
 	# OAuth2 as clients find it: by RFC 8414 discovery, and where JOSM looks
@@ -48,6 +49,7 @@ urlpatterns = [
 	url(r'^api', include('api.urls', namespace='api')),
 	url(r'^extra/', include('extra.urls', namespace='extra')),
 	url(r'^admin/', admin.site.urls),
+	path('accounts/two-factor/', totp_views.settings, name='totp_settings'),
 	url(r'^accounts/login/$', login_view, name='login'),
 	url(r'^accounts/passwordsent/$', auth_views.PasswordResetDoneView.as_view(), name='password_reset_done'),
 	url(r'^accounts/passwordchanged/$', auth_views.PasswordChangeDoneView.as_view(), name='password_change_done'),

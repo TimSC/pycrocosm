@@ -327,3 +327,22 @@ Running in production
 [PRODUCTION.md](PRODUCTION.md) lists the settings to change for a public server, the recommended reverse proxy and application server, and PostgreSQL settings for fast queries.
 
 All done!
+
+### Optional two-factor authentication
+
+Run `python manage.py migrate` to install the TOTP device table. Signed-in
+users can open **Two-factor authentication** from the home page and enter
+the setup key in their authenticator app. Enrollment requires their current
+password and a code from the app. Once enrolled, they supply a fresh code at
+website and admin sign-in. They can disable TOTP from the same settings page
+using their password and an unused code.
+
+For enrolled accounts, API clients should use OAuth2 bearer tokens. HTTP Basic
+authentication is available to accounts without TOTP. Enrollment takes effect
+on subsequent sign-ins. Existing sessions and issued OAuth2 tokens remain valid.
+
+If a user loses their authenticator, a site operator can verify their identity
+and remove the matching `users.models.TOTPDevice` record using the Django
+management shell. The user can then sign in and enroll again. Database and
+backup access should be restricted because the device table contains the
+authenticator setup keys.

@@ -1,0 +1,20 @@
+{% extends "admin/login.html" %}
+
+{% block content %}
+{% if user.is_authenticated %}
+<p>Your account does not have access to this page.</p>
+{% endif %}
+<div id="content-main">
+<form action="{{ app_path }}" method="post" id="login-form">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <p>Enter an authenticator code if you enabled two-factor authentication.</p>
+  <input type="hidden" name="next" value="{{ next }}">
+  {% url 'admin_password_reset' as password_reset_url %}
+  {% if password_reset_url %}
+  <div class="password-reset-link"><a href="{{ password_reset_url }}">Forgotten your login credentials?</a></div>
+  {% endif %}
+  <div class="submit-row"><input type="submit" value="Log in"></div>
+</form>
+</div>
+{% endblock %}
