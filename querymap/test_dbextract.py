@@ -1174,6 +1174,12 @@ class DbExtractTestCase(MapTestCaseBase):
         # The way crosses the bbox without having a node inside it.
         way = self.create_way([west, east])
         relation = self.create_relation([("way", way, "")])
+        # The way is flat, and so is the relation's box: stored as a line, not
+        # a polygon of no height, which older GEOS versions find meets no area
+        with self.db.cursor() as cursor:
+            cursor.execute(sql.SQL("SELECT GeometryType(bbox) FROM {} WHERE id = %s").format(
+                sql.Identifier(self.prefixes[1] + "liverelations")), [relation.objId])
+            self.assertEqual(cursor.fetchone()[0], "LINESTRING")
         self.assertEqual(self.updated_ids(extract_id), {
             ("node", west.objId), ("node", east.objId), ("way", way.objId),
             ("relation", relation.objId)})

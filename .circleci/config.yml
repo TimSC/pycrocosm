@@ -52,7 +52,9 @@ jobs:
       - run:
           name: Database logs
           when: on_fail
-          command: docker compose logs db
+          # Skipped if the job failed before the checkout or the database started.
+          command: |
+            if [ -f docker-compose.yml ]; then docker compose logs db || true; fi
 
 workflows:
   test:
