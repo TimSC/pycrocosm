@@ -1,14 +1,17 @@
 {% extends "base_generic.html" %}
 
-{% block title %}<title>Two-factor recovery codes</title>{% endblock %}
+{% block title %}<title>Two-factor recovery codes · Pycrocosm</title>{% endblock %}
+{% block layout_class %}settings-layout{% endblock %}
 
 {% block content %}
-<h1>Save your recovery codes</h1>
-<p>Store these codes somewhere safe. They are shown only once. If you lose your authenticator, sign in with your password and one unused recovery code.</p>
-<ul>
-  {% for code in codes %}
-  <li><code>{{ code }}</code></li>
-  {% endfor %}
-</ul>
-<p><a href="{% url 'totp_settings' %}">Back to two-factor authentication settings</a></p>
+<section class="panel">
+  <h1>Save your recovery codes</h1>
+  <p class="notice notice-warning">Store these codes somewhere safe. They are shown only once. If you lose your authenticator, sign in with your password and one unused recovery code.</p>
+  <ul class="recovery-codes">
+    {% for code in codes %}
+    <li><code>{{ code }}</code></li>
+    {% endfor %}
+  </ul>
+  <a class="button button-primary" href="{% url 'totp_settings' %}">Back to two-factor authentication settings</a>
+</section>
 {% endblock %}

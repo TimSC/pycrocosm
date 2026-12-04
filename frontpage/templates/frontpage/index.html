@@ -1,38 +1,77 @@
-<p>Front page</p>
+{% extends "base_generic.html" %}
 
-<p>Database status: {{db_status}}</p>
+{% block title %}<title>Pycrocosm · OpenStreetMap data</title>{% endblock %}
 
-<p>Api: <a href="{% url 'api:apibase' %}">{% url 'api:apibase' %}</a></p>
-
-
-{% if user.is_authenticated %}
-
-<p>Hi {{ user.username }}</p>
-
-<p><a href="{% url 'oauth2:applications' %}">OAuth2 settings</a></p>
-<p><a href="{% url 'oauth2:authorized_applications' %}">Authorised applications</a></p>
-
-<p><a href="{% url 'accounts:password_change' %}">Change password</a></p>
-
-<p><a href="{% url 'totp_settings' %}">Set up or manage two-factor authentication</a></p>
-<form action="{% url 'accounts:logout' %}" method="post">
-  {% csrf_token %}
-  <button type="submit">Log out</button>
-</form>
-
-{% else %}
-<p><a href="{% url 'accounts:login' %}">Log in</a></p>
-{% endif %}
-
-<p><a href="{% url 'replication:replicate' %}">Replication data, downloads and recent changesets</a></p>
+{% block content %}
+<section class="map-hero" aria-labelledby="home-heading">
+  <div class="hero-copy">
+    <h1 id="home-heading">OpenStreetMap<br>data and tools</h1>
+    <p>Download map data and replication updates, or connect an editor or application to the server API.</p>
+    <div class="button-row">
+      <a class="button button-primary" href="{% url 'replication:replicate' %}">Browse downloads</a>
+      <a class="button button-outline" href="{% url 'api:apibase' %}">Explore the API</a>
+    </div>
+  </div>
+  {% if db_status %}
+  <p class="database-status">
+    <span class="status-dot{% if db_status != 'OK' %} status-dot-warning{% endif %}" aria-hidden="true"></span>
+    Database status <strong>{{ db_status }}</strong>
+  </p>
+  {% endif %}
+</section>
 
 {% if use_bbox_in_query %}
-{% with query='nwr[amenity=hospital](52.9751082,-6.8115234,53.7097136,-5.625);out center;' %}
-<p><a id="overpass_example" href="{% url 'overpass_interpreter' %}?data={{ query|urlencode:'' }}">Example Overpass query</a>: <code>{{ query }}</code></p>
-{% endwith %}
-
-{% with query='*[bbox=-6.8115234,52.9751082,-5.625,53.7097136][amenity=hospital]' %}
-<p><a id="xapi_example" href="{% url 'overpass:xapi2' %}?{{ query }}">Example XAPI request</a>: <code>{{ query }}</code></p>
-{% endwith %}
+<section class="page-section" aria-labelledby="query-heading">
+  <h2 id="query-heading">Try a query</h2>
+  <div class="panel-grid">
+    {% with query='nwr[amenity=hospital](52.9751082,-6.8115234,53.7097136,-5.625);out center;' %}
+    <article class="panel query-panel">
+      <h3>Overpass</h3>
+      <p>Find hospitals in a bounding box using Overpass QL.</p>
+      <pre><code>{{ query }}</code></pre>
+      <a id="overpass_example" href="{% url 'overpass_interpreter' %}?data={{ query|urlencode:'' }}">Run Overpass example <span aria-hidden="true">→</span></a>
+    </article>
+    {% endwith %}
+    {% with query='*[bbox=-6.8115234,52.9751082,-5.625,53.7097136][amenity=hospital]' %}
+    <article class="panel query-panel">
+      <h3>XAPI</h3>
+      <p>Find hospitals in a bounding box using XAPI.</p>
+      <pre><code>{{ query }}</code></pre>
+      <a id="xapi_example" href="{% url 'overpass:xapi2' %}?{{ query }}">Run XAPI example <span aria-hidden="true">→</span></a>
+    </article>
+    {% endwith %}
+  </div>
+</section>
 {% endif %}
 
+{% if user.is_authenticated %}
+<section class="page-section" id="account" aria-labelledby="account-heading">
+  <div class="section-heading">
+    <div>
+      <h2 id="account-heading">Your account</h2>
+      <p>Signed in as <strong>{{ user.username }}</strong></p>
+    </div>
+    <form action="{% url 'accounts:logout' %}" method="post">
+      {% csrf_token %}
+      <button type="submit">Log out</button>
+    </form>
+  </div>
+  <div class="panel-grid">
+    <article class="panel">
+      <h3>Sign-in and security</h3>
+      <ul class="link-list">
+        <li><a href="{% url 'accounts:password_change' %}">Change password</a></li>
+        <li><a href="{% url 'totp_settings' %}">Set up or manage two-factor authentication</a></li>
+      </ul>
+    </article>
+    <article class="panel">
+      <h3>Applications</h3>
+      <ul class="link-list">
+        <li><a href="{% url 'oauth2:applications' %}">OAuth2 settings</a></li>
+        <li><a href="{% url 'oauth2:authorized_applications' %}">Authorised applications</a></li>
+      </ul>
+    </article>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

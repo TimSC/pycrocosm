@@ -1,110 +1,114 @@
 {% extends "base_generic.html" %}
 {% load static %}
 
-{% block title %}<title>Two-factor authentication</title>{% endblock %}
-
-{% block vendor_scripts %}{% endblock %}
+{% block title %}<title>Two-factor authentication · Pycrocosm</title>{% endblock %}
+{% block layout_class %}settings-layout{% endblock %}
 
 {% block extra_styles %}
 <style>
 .totp-enrollment {
-    max-width: 36rem;
-    padding: 1rem;
+    padding: 1.1rem;
     background-color: #ededed;
-    border-radius: 0.375rem;
+    border: 1px solid #d7dfd9;
+    border-radius: .7rem;
 }
 
-.totp-enrollment code {
-    overflow-wrap: anywhere;
-}
-
-.webauthn-enrollment-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 1rem;
-}
+.webauthn-enrollment-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
 </style>
 {% endblock %}
 
 {% block content %}
-<h1>Two-factor authentication</h1>
-{% if device %}
-<p>Enabled method: {{ device.get_method_display }}</p>
-<p>Verify with your current password and enrolled method to turn it off.</p>
-{% else %}
-<p>Choose one method to protect future sign-ins.</p>
-{% if not webauthn_configured %}
-<p class="alert alert-warning" role="status">
-  Security keys and passkeys are unavailable until the site administrator sets
-  <code>WEBAUTHN_ORIGIN</code>. You can still set up an authenticator app.
-</p>
-{% elif not webauthn_available %}
-<p class="alert alert-warning" role="status">
-  Security keys and passkeys are unavailable at this address. The site
-  administrator must set <code>WEBAUTHN_ORIGIN</code> to match the browser's
-  full HTTPS origin, including any non-default port. For local development
-  over HTTP, use <code>http://localhost:8000</code> in both the setting and
-  the browser, adjusting the port if needed. You can still set up an authenticator app.
-</p>
-{% endif %}
-{% endif %}
-
-{% if device %}
-<p>Unused recovery codes: {{ device.recovery_code_hashes|length }}. Generating new codes invalidates the previous set.</p>
-{% endif %}
-<form method="post">
-  {% csrf_token %}
-  {{ form.non_field_errors }}
-  <p>{{ form.password.errors }}{{ form.password.label_tag }} {{ form.password }}</p>
-  {% if not device %}
-  <section class="totp-enrollment" aria-label="Authenticator app">
-    <p>Scan this QR code in your authenticator app, then enter the current code.</p>
-    <p><img src="{{ totp_qr }}" alt="QR code for authenticator app setup" class="img-responsive"></p>
-    <p>Manual setup key <code>{{ secret }}</code></p>
-    <p>Use six digits, a 30-second period, and SHA-1 if your app asks.</p>
-    {{ form.totp_code.errors }}
-    <p>{{ form.totp_code.label_tag }} {{ form.totp_code }}</p>
-    <button type="submit" name="action" value="enable">Enable authenticator app</button>
-  </section>
-  {% elif device.method == 'totp' %}
-    {{ form.totp_code.errors }}
-    <p>{{ form.totp_code.label_tag }} {{ form.totp_code }}</p>
-    <button type="submit" name="action" value="disable">Turn off authenticator app</button>
-    <button type="submit" name="action" value="recovery-codes">Generate new recovery codes</button>
+<section class="panel">
+  <h1>Two-factor authentication</h1>
+  {% if device %}
+  <p class="page-intro">Enabled method <strong>{{ device.get_method_display }}</strong></p>
+  <p>Unused recovery codes <strong>{{ device.recovery_code_hashes|length }}</strong>. Generating new codes invalidates the previous set.</p>
+  {% else %}
+  <p class="page-intro">Enter your current password and choose a method to protect future sign-ins.</p>
+  {% if not webauthn_configured %}
+  <p class="notice notice-warning" role="status">
+    Security keys and passkeys are unavailable until the site administrator sets
+    <code>WEBAUTHN_ORIGIN</code>. You can still set up an authenticator app.
+  </p>
+  {% elif not webauthn_available %}
+  <p class="notice notice-warning" role="status">
+    Security keys and passkeys are unavailable at this address. The site
+    administrator must set <code>WEBAUTHN_ORIGIN</code> to match the browser's
+    full HTTPS origin, including any non-default port. For local development
+    over HTTP, use <code>http://localhost:8000</code> in both the setting and
+    the browser, adjusting the port if needed.
+  </p>
+  {% endif %}
   {% endif %}
 
-  {% if webauthn_available %}
-    {{ form.webauthn_response }}
-    {% url 'second_factor_options' as options_url %}
+  <form class="form-stack" method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="field">{{ form.password.errors }}{{ form.password.label_tag }}{{ form.password }}</div>
     {% if not device %}
-    <div class="webauthn-enrollment-actions">
-      <button type="button" disabled data-webauthn-options="{{ options_url }}"
-              data-webauthn-create="security-key">Add hardware security key</button>
-      <button type="button" disabled data-webauthn-options="{{ options_url }}"
-              data-webauthn-create="passkey">Add passkey</button>
+    <section class="totp-enrollment" aria-labelledby="app-enrollment-heading">
+      <h2 id="app-enrollment-heading">Authenticator app</h2>
+      <p>Scan this QR code with your app, then enter the current code.</p>
+      <img class="enrollment-qr" src="{{ totp_qr }}" alt="QR code for authenticator app setup">
+      <p>Manual setup key <code>{{ secret }}</code></p>
+      <p class="muted">If your app asks, use six digits, a 30-second period, and SHA-1.</p>
+      <div class="field">{{ form.totp_code.errors }}{{ form.totp_code.label_tag }}{{ form.totp_code }}</div>
+      <div class="button-row"><button type="submit" name="action" value="enable" class="button-primary">Enable authenticator app</button></div>
+    </section>
+    {% elif device.method == 'totp' %}
+    <div class="field">{{ form.totp_code.errors }}{{ form.totp_code.label_tag }}{{ form.totp_code }}</div>
+    <div class="button-row">
+      <button type="submit" name="action" value="recovery-codes">Generate new recovery codes</button>
+      <button type="submit" name="action" value="disable" class="button-danger">Turn off authenticator app</button>
     </div>
-    {% elif device.method == 'webauthn' %}
-    <button type="button" disabled data-webauthn-options="{{ options_url }}"
-            data-webauthn-action="disable">Turn off security key or passkey</button>
-    <button type="button" disabled data-webauthn-options="{{ options_url }}"
-            data-webauthn-action="recovery-codes">Generate new recovery codes</button>
-    {% if device.passwordless %}
-    <p>Passwordless sign-in is enabled for this account.</p>
-    <button type="button" disabled data-webauthn-options="{{ options_url }}"
-            data-webauthn-action="disable-passwordless">Turn off passwordless sign-in</button>
-    {% else %}
-    <p>Passwordless sign-in uses your security key or passkey's own user verification.</p>
-    <button type="button" disabled data-webauthn-options="{{ options_url }}"
-            data-webauthn-action="enable-passwordless">Allow passwordless sign-in</button>
     {% endif %}
+
+    {% if webauthn_available %}
+      {{ form.webauthn_response }}
+      {% url 'second_factor_options' as options_url %}
+      {% if not device %}
+      <section class="method-panel" aria-labelledby="key-enrollment-heading">
+        <h2 id="key-enrollment-heading">Security key or passkey</h2>
+        <div class="webauthn-enrollment-actions">
+          <button type="button" disabled data-webauthn-options="{{ options_url }}"
+                  data-webauthn-create="security-key">Add hardware security key</button>
+          <button type="button" disabled data-webauthn-options="{{ options_url }}"
+                  data-webauthn-create="passkey">Add passkey</button>
+        </div>
+      </section>
+      {% elif device.method == 'webauthn' %}
+      <div class="button-row">
+        <button type="button" disabled data-webauthn-options="{{ options_url }}"
+                data-webauthn-action="recovery-codes">Generate new recovery codes</button>
+        <button type="button" disabled class="button-danger" data-webauthn-options="{{ options_url }}"
+                data-webauthn-action="disable">Turn off security key or passkey</button>
+      </div>
+      <section class="method-panel" aria-labelledby="passwordless-heading">
+        <h2 id="passwordless-heading">Passwordless sign-in</h2>
+        {% if device.passwordless %}
+        <p>Passwordless sign-in is enabled for this account.</p>
+        <div class="button-row">
+          <button type="button" disabled data-webauthn-options="{{ options_url }}"
+                  data-webauthn-action="disable-passwordless">Turn off passwordless sign-in</button>
+        </div>
+        {% else %}
+        <p>Sign in with verification from your enrolled security key or passkey.</p>
+        <div class="button-row">
+          <button type="button" disabled data-webauthn-options="{{ options_url }}"
+                  data-webauthn-action="enable-passwordless">Allow passwordless sign-in</button>
+        </div>
+        {% endif %}
+      </section>
+      {% endif %}
+      <p class="notice" data-webauthn-status role="status"></p>
+      <script src="{% static 'js/webauthn.js' %}" defer></script>
     {% endif %}
-    <p data-webauthn-status role="status"></p>
-    <script src="{% static 'js/webauthn.js' %}" defer></script>
-  {% endif %}
-  {% if can_remove_lost_factor %}
-  <button type="submit" name="action" value="recover">Remove lost authenticator</button>
-  {% endif %}
-</form>
-<p><a href="/">Back to home</a></p>
+    {% if can_remove_lost_factor %}
+    <div class="button-row">
+      <button type="submit" name="action" value="recover" class="button-danger">Remove lost authenticator</button>
+    </div>
+    {% endif %}
+  </form>
+  <div class="form-links"><a href="{% url 'frontpage:index' %}#account">Back to account</a></div>
+</section>
 {% endblock %}

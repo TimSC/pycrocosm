@@ -1,20 +1,21 @@
 {% extends "base_generic.html" %}
 
-{% block title %}<title>Verify your sign-in</title>{% endblock %}
+{% block title %}<title>Verify your sign-in · Pycrocosm</title>{% endblock %}
+{% block layout_class %}auth-layout{% endblock %}
 
 {% block content %}
-<h1>Verify your sign-in</h1>
-<form method="post">
-  {% csrf_token %}
-  <div>
-    {{ form.password.errors }}
-    {{ form.password.label_tag }}
-    {{ form.password }}
-  </div>
-  <button type="submit">Verify</button>
-  {% if webauthn_available %}
-    {% include "registration/webauthn_login.html" with verification=True %}
-  {% endif %}
-</form>
-<p><a href="{% url login_route %}">Back to sign-in</a></p>
+<section class="panel">
+  <h1>Verify your sign-in</h1>
+  <form class="form-stack" method="post">
+    {% csrf_token %}
+    <div class="field">{{ form.password.errors }}{{ form.password.label_tag }}{{ form.password }}</div>
+    <div class="button-row">
+      <button type="submit" class="button-primary">Verify</button>
+      {% if webauthn_available %}
+      {% include "registration/webauthn_login.html" with verification=True %}
+      {% endif %}
+    </div>
+  </form>
+  <div class="form-links"><a href="{% url login_route %}">Back to sign-in</a></div>
+</section>
 {% endblock %}

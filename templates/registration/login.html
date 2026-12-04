@@ -1,40 +1,29 @@
 {% extends "base_generic.html" %}
 
+{% block title %}<title>Sign in · Pycrocosm</title>{% endblock %}
+{% block layout_class %}auth-layout{% endblock %}
+
 {% block content %}
+<section class="panel">
+  <h1>Sign in</h1>
+  {% if next and user.is_authenticated %}
+  <p class="notice notice-warning">This account does not have access to that page. Sign in with an account that has access.</p>
+  {% endif %}
 
-{{ form.non_field_errors }}
-
-{% if next %}
-    {% if user.is_authenticated %}
-    <p>Your account doesn't have access to this page. To proceed,
-    please login with an account that has access.</p>
-    {% else %}
-    <p>Please login to see this page.</p>
-    {% endif %}
-{% endif %}
-
-<form method="post" action="{% url 'accounts:login' %}">
-{% csrf_token %}
-
-<div>
-  {{ form.username.errors }}
-  <td>{{ form.username.label_tag }}</td>
-  <td>{{ form.username }}</td>
-</div>
-<div>
-  {{ form.password.errors }}
-  <td>{{ form.password.label_tag }}</td>
-  <td>{{ form.password }}</td>
-</div>
-
-<div>
-  <input type="submit" value="login" />
-  <input type="hidden" name="next" value="{{ next }}" />
-</div>
-{% include "registration/webauthn_login.html" %}
-</form>
-
-{# Assumes you setup the password_reset view in your URLconf #}
-<p><a href="{% url 'accounts:password_reset' %}">Lost password?</a></p>
-
+  <form class="form-stack" method="post" action="{% url 'accounts:login' %}">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="field">{{ form.username.errors }}{{ form.username.label_tag }}{{ form.username }}</div>
+    <div class="field">{{ form.password.errors }}{{ form.password.label_tag }}{{ form.password }}</div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="button-row">
+      <button type="submit" class="button-primary">Sign in</button>
+      {% include "registration/webauthn_login.html" %}
+    </div>
+  </form>
+  <div class="form-links">
+    <a href="{% url 'accounts:password_reset' %}">Forgot password?</a>
+    <a href="{% url 'register:index' %}">Create an account</a>
+  </div>
+</section>
 {% endblock %}

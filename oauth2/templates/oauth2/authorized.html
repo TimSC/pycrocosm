@@ -1,29 +1,38 @@
-<html>
-<head><title>Authorised applications</title></head>
-<body>
+{% extends "base_generic.html" %}
 
-<h3>Applications you have authorised</h3>
+{% block title %}<title>Authorised applications · Pycrocosm</title>{% endblock %}
+{% block layout_class %}settings-layout{% endblock %}
 
+{% block content %}
+<div class="section-heading">
+  <h1>Authorised applications</h1>
+  <a href="{% url 'oauth2:applications' %}">Your applications</a>
+</div>
 {% if authorized %}
-<p>These applications may use your account, as listed. Revoking one stops it at once; it would have to ask you again.</p>
-<table border="2" margin="2">
-<tr><th>Application</th><th>Registered by</th><th>May</th><th>Authorised</th><th></th></tr>
-{% for entry in authorized %}
-<tr>
-<td>{{entry.app.name}}</td>
-<td>{{entry.app.user.username}}</td>
-<td>{% for description in entry.scopes %}{{description}}<br/>{% empty %}Nothing now{% endfor %}</td>
-<td>{{entry.first}}{% if entry.last != entry.first %}<br/>last {{entry.last}}{% endif %}</td>
-<td><form method="POST">{% csrf_token %}<input type="hidden" name="client_id" value="{{entry.app.client_id}}"/>
-<input type="submit" value="Revoke"/></form></td>
-</tr>
-{% endfor %}
-</table>
+<p class="page-intro">Revoking access stops an application from using your account immediately. It will have to ask you again.</p>
+<ul class="data-list">
+  {% for entry in authorized %}
+  <li class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>{{ entry.app.name }}</h2>
+        <p>Registered by {{ entry.app.user.username }}</p>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="client_id" value="{{ entry.app.client_id }}">
+        <button type="submit" class="button-danger" aria-label="Revoke access for {{ entry.app.name }}">Revoke access</button>
+      </form>
+    </div>
+    <h3>Permissions</h3>
+    <ul class="scope-list">
+      {% for description in entry.scopes %}<li>{{ description }}</li>{% empty %}<li>No permissions currently granted</li>{% endfor %}
+    </ul>
+    <p class="muted">Authorised {{ entry.first }}{% if entry.last != entry.first %} · Last {{ entry.last }}{% endif %}</p>
+  </li>
+  {% endfor %}
+</ul>
 {% else %}
-<p>You have not authorised any applications.</p>
+<p class="panel">You have not authorised any applications.</p>
 {% endif %}
-
-<p><a href="{% url 'oauth2:applications' %}">Your applications</a> | <a href="{% url 'frontpage:index' %}">Front page</a></p>
-
-</body>
-</html>
+{% endblock %}

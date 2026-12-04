@@ -1,41 +1,60 @@
-<html>
-<body>
+{% extends "base_generic.html" %}
 
-<h3>Applications</h3>
+{% block title %}<title>Your OAuth2 applications · Pycrocosm</title>{% endblock %}
+{% block layout_class %}settings-layout{% endblock %}
+
+{% block content %}
+<div class="section-heading">
+  <h1>Your OAuth2 applications</h1>
+  <a href="{% url 'oauth2:authorized_applications' %}">Applications you have authorised</a>
+</div>
 
 {% if new_client_secret != None %}
-<p style="overflow-wrap: break-word; word-wrap: break-word;">New client secret (keep a note of it): {{new_client_secret}}</p>
+<p class="notice notice-warning"><strong>New client secret</strong> <code>{{ new_client_secret }}</code>. Save it somewhere safe.</p>
 {% endif %}
 
-<table border="2" margin="2">
-<tr><th>Name</th><th>Client ID</th></tr>
-{% for app in apps %}
-<tr><td><a href="{% url 'oauth2:applications_detail' app.client_id %}">{{app.name}}</a></td><td>{{app.client_id}}</td></tr>
-{% endfor %}
-</table>
+{% if apps %}
+<div class="panel table-wrap">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Client ID</th></tr></thead>
+    <tbody>
+      {% for app in apps %}
+      <tr>
+        <td><a href="{% url 'oauth2:applications_detail' app.client_id %}">{{ app.name }}</a></td>
+        <td><code>{{ app.client_id }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="panel">You haven’t registered any applications.</p>
+{% endif %}
 
-<h3>Register an application</h3>
-
-{% for error in errors %}
-<p style="color: #b00;">{{error}}</p>
-{% endfor %}
-
-<form method="POST">
-Name <input type="text" name="name" value="{{name}}"/><br/>
-Redirect URIs <textarea name="redirects" rows="4" cols="50">urn:ietf:wg:oauth:2.0:oob</textarea><br/>
-
-<p>Permissions the application may ask users for. It asks for some or all of them when a user
-authorises it, and the user is shown what they are.</p>
-{% for scope, description, checked in scopes %}
-<label><input type="checkbox" name="permission_{{scope}}" value="1"{% if checked %} checked{% endif %}/> {{description}} <small>({{scope}})</small></label><br/>
-{% endfor %}
-
-{% csrf_token %}
-<p><input type="submit" value="Register"/></p>
-</form>
-
-<p><a href="{% url 'oauth2:authorized_applications' %}">Applications you have authorised</a></p>
-<p><a href="{% url 'frontpage:index' %}">Front page</a></p>
-
-</body>
-</html>
+<section class="panel page-section">
+  <h2>Register an application</h2>
+  {% if errors %}
+  <ul class="errorlist">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  {% endif %}
+  <form class="form-stack" method="post">
+    {% csrf_token %}
+    <div class="field">
+      <label for="application-name">Name</label>
+      <input id="application-name" type="text" name="name" value="{{ name }}">
+    </div>
+    <div class="field">
+      <label for="redirect-uris">Redirect URIs</label>
+      <textarea id="redirect-uris" name="redirects" rows="4">urn:ietf:wg:oauth:2.0:oob</textarea>
+    </div>
+    <fieldset>
+      <legend>Permissions the application may request</legend>
+      {% for scope, description, checked in scopes %}
+      <label><input type="checkbox" name="permission_{{ scope }}" value="1"{% if checked %} checked{% endif %}>
+        <span>{{ description }} <small class="muted">({{ scope }})</small></span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <div class="button-row"><button type="submit" class="button-primary">Register</button></div>
+  </form>
+</section>
+{% endblock %}

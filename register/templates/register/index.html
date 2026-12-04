@@ -1,25 +1,16 @@
-<html>
-<body>
+{% extends "base_generic.html" %}
+
+{% block title %}<title>Create an account · Pycrocosm</title>{% endblock %}
+{% block layout_class %}auth-layout{% endblock %}
 
 {% block content %}
-  <h2>Registration</h2>
-  <form method="post">
+<section class="panel">
+  <h1>Create an account</h1>
+  <form class="form-stack" method="post">
     {% csrf_token %}
-    {% for field in form %}
-      <p>
-        {{ field.label_tag }}<br>
-        {{ field }}
-        {% if field.help_text %}
-          <small style="color: grey">{{ field.help_text|safe }}</small>
-        {% endif %}
-        {% for error in field.errors %}
-          <p style="color: red">{{ error }}</p>
-        {% endfor %}
-      </p>
-    {% endfor %}
-    <button type="submit">Register</button>
+    {{ form.as_div }}
+    <div class="button-row"><button class="button-primary" type="submit">Register</button></div>
   </form>
+  <div class="form-links"><a href="{% url 'accounts:login' %}">Back to sign-in</a></div>
+</section>
 {% endblock %}
-
-</body>
-</html>

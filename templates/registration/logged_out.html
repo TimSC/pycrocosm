@@ -1,7 +1,11 @@
 {% extends "base_generic.html" %}
 
-{% block content %}
-<p>Logged out!</p>  
+{% block title %}<title>Logged out · Pycrocosm</title>{% endblock %}
+{% block layout_class %}auth-layout{% endblock %}
 
-<a href="{% url 'accounts:login'%}">Click here to login again.</a>
+{% block content %}
+<section class="panel">
+  <h1>Logged out</h1>
+  <a class="button button-primary" href="{% url 'accounts:login' %}">Sign in again</a>
+</section>
 {% endblock %}

@@ -1,15 +1,17 @@
-<html>
-<head><title>{% if code %}Authorization code{% else %}Not authorized{% endif %}</title></head>
-<body>
+{% extends "base_generic.html" %}
 
-{% if code %}
-<h3>{{app.name}} is allowed to use your account</h3>
-<p>Give the application this code. It can be used once, and soon expires.</p>
-<p style="overflow-wrap: break-word; word-wrap: break-word;"><code id="code">{{code}}</code></p>
-{% else %}
-<h3>Not authorized</h3>
-<p>{{description}} <small>({{error}})</small></p>
-{% endif %}
+{% block title %}<title>{% if code %}Authorization code{% else %}Not authorized{% endif %} · Pycrocosm</title>{% endblock %}
+{% block layout_class %}auth-layout{% endblock %}
 
-</body>
-</html>
+{% block content %}
+<section class="panel">
+  {% if code %}
+  <h1>{{ app.name }} is authorized</h1>
+  <p>Give the application this one-time code before it expires.</p>
+  <p class="notice"><code id="code">{{ code }}</code></p>
+  {% else %}
+  <h1>Not authorized</h1>
+  <p class="notice notice-error">{{ description }} <small>({{ error }})</small></p>
+  {% endif %}
+</section>
+{% endblock %}

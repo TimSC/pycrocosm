@@ -1,34 +1,49 @@
-<html>
-<body>
+{% extends "base_generic.html" %}
 
-<h3>Application</h3>
+{% block title %}<title>{{ app.name }} · Pycrocosm</title>{% endblock %}
+{% block layout_class %}settings-layout{% endblock %}
 
-<table border="2" margin="2">
-<tr><td>Name</td><td>{{app.name}}</td></tr>
-<tr><td>Client ID</td><td>{{app.client_id}}</td></tr>
-<tr><td>May ask for</td><td>{% for description in permissions %}{{description}}<br/>{% empty %}Nothing{% endfor %}</td></tr>
+{% block content %}
+<div class="section-heading">
+  <h1>{{ app.name }}</h1>
+  <a href="{% url 'oauth2:applications' %}">Your applications</a>
+</div>
 
-</table>
+<section class="panel">
+  <dl class="credential-list">
+    <dt>Client ID</dt>
+    <dd><code>{{ app.client_id }}</code></dd>
+    <dt>Permissions this application may request</dt>
+    <dd>
+      <ul class="scope-list">
+        {% for description in permissions %}<li>{{ description }}</li>{% empty %}<li>None</li>{% endfor %}
+      </ul>
+    </dd>
+  </dl>
+</section>
 
-<h3>Authorizations</h3>
+<section class="panel page-section">
+  <h2>Authorizations</h2>
+  {% if token != None %}
+  <p class="notice notice-warning"><strong>New access token</strong> <code>{{ token }}</code>. Save it somewhere safe.</p>
+  {% endif %}
 
-{% if token != None %}
-<p style="overflow-wrap: break-word; word-wrap: break-word;">New access token (keep a note of it): {{token}}</p>
-{% endif %}
+  {% if auths %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Created at</th><th scope="col">User ID</th></tr></thead>
+      <tbody>
+        {% for auth in auths %}<tr><td>{{ auth.created_at }}</td><td>{{ auth.user.id }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">This application has no authorizations.</p>
+  {% endif %}
 
-<table border="2" margin="2">
-<tr><th>Created at</th><th>User</th></tr>
-{% for auth in auths %}
-<tr><td>{{auth.created_at}}</td><td>{{auth.user.id}}</td></tr>
-{% endfor %}
-</table>
-
-<form method="POST">
-<input type="submit" name="action" value="Create Authorization"/>
-{% csrf_token %}
-</form>
-
-<p><a href="{% url 'oauth2:applications' %}">Applications</a></p>
-
-</body>
-</html>
+  <form class="form-links" method="post">
+    {% csrf_token %}
+    <button type="submit" name="action" value="Create Authorization" class="button-primary">Create authorization</button>
+  </form>
+</section>
+{% endblock %}
