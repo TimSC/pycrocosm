@@ -1,0 +1,145 @@
+import hashlib
+import json
+
+import cbor2
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.template.loader import render_to_string
+from django.test import Client, TestCase, override_settings
+from webauthn.helpers import bytes_to_base64url
+
+from .models import SecondFactor
+
+
+@override_settings(WEBAUTHN_ORIGIN='https://testserver')
+class WebAuthnTestCase(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.password = 'example password'
+        self.user = User.objects.create_user('mapper', password=self.password, is_staff=True)
+        self.credentials = {'username': self.user.username, 'password': self.password}
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.credential_id = b'test credential'
+        self.settings_data = {'password': self.password}
+        self.client.force_login(self.user)
+
+    def credential(self, options, *, registration=False, origin='https://testserver'):
+        client_data = json.dumps({
+            'type': 'webauthn.create' if registration else 'webauthn.get',
+            'challenge': options['challenge'],
+            'origin': origin,
+        }).encode()
+        rp_hash = hashlib.sha256(b'testserver').digest()
+        if registration:
+            public_key = self.key.public_key().public_numbers()
+            cose_key = cbor2.dumps({
+                1: 2, 3: -7, -1: 1,
+                -2: public_key.x.to_bytes(32, 'big'),
+                -3: public_key.y.to_bytes(32, 'big'),
+            })
+            auth_data = (
+                rp_hash + b'\x41' + bytes(4) + bytes(16)
+                + len(self.credential_id).to_bytes(2, 'big') + self.credential_id + cose_key
+            )
+            response = {'attestationObject': bytes_to_base64url(cbor2.dumps({
+                'fmt': 'none', 'attStmt': {}, 'authData': auth_data,
+            }))}
+        else:
+            # A passkey can report a zero counter on every assertion.
+            auth_data = rp_hash + b'\x01' + bytes(4)
+            signature = self.key.sign(auth_data + hashlib.sha256(client_data).digest(),
+                                      ec.ECDSA(hashes.SHA256()))
+            response = {
+                'authenticatorData': bytes_to_base64url(auth_data),
+                'signature': bytes_to_base64url(signature),
+            }
+        response['clientDataJSON'] = bytes_to_base64url(client_data)
+        credential_id = bytes_to_base64url(self.credential_id)
+        return json.dumps({
+            'id': credential_id, 'rawId': credential_id, 'type': 'public-key', 'response': response,
+        })
+
+    def settings_options(self, action):
+        return self.client.post('/accounts/two-factor/options/', {
+            **self.settings_data, 'action': action,
+        }, secure=True)
+
+    def enroll(self, kind):
+        options = self.settings_options(kind).json()
+        response = self.client.post('/accounts/two-factor/', {
+            **self.settings_data, 'action': 'register',
+            'webauthn_response': self.credential(options, registration=True),
+        }, secure=True)
+        self.assertRedirects(response, '/accounts/two-factor/', fetch_redirect_response=False)
+        self.assertEqual(SecondFactor.objects.get(user=self.user).method, SecondFactor.Method.WEBAUTHN)
+        return options
+
+    def login_options(self, client):
+        return client.post('/accounts/login/key-options/', self.credentials, secure=True).json()
+
+    def test_opt_in_is_linked_from_home_and_password_only_login_works(self):
+        self.assertIn('/accounts/two-factor/', render_to_string('frontpage/index.html', {'user': self.user}))
+        for path in ('/accounts/login/', '/admin/login/'):
+            client = Client()
+            self.assertNotContains(client.get(path, secure=True), 'Add passkey')
+            self.assertEqual(client.post(path, self.credentials, secure=True).status_code, 302)
+        self.assertFalse(SecondFactor.objects.exists())
+
+    def test_passkey_login_checks_challenge_session_origin_and_replay(self):
+        options = self.enroll('passkey')
+        self.assertEqual(options['authenticatorSelection']['residentKey'], 'required')
+        login = Client()
+        path = '/accounts/login/'
+        self.assertEqual(login.post(path, self.credentials, secure=True).status_code, 200)
+        options = self.login_options(login)
+        self.assertEqual(options['allowCredentials'][0]['id'], bytes_to_base64url(self.credential_id))
+
+        assertion = self.credential(options)
+        other_session = Client()
+        self.assertEqual(other_session.post(path, {
+            **self.credentials, 'webauthn_response': assertion,
+        }, secure=True).status_code, 200)
+
+        self.assertEqual(login.post(path, {
+            **self.credentials, 'webauthn_response': self.credential(options, origin='https://elsewhere.example'),
+        }, secure=True).status_code, 200)
+
+        options = self.login_options(login)
+        data = {**self.credentials, 'webauthn_response': self.credential(options)}
+        copied_session = Client()
+        copied_session.cookies.update(login.cookies)
+        self.assertEqual(login.post(path, data, secure=True).status_code, 302)
+        self.assertEqual(copied_session.post(path, data, secure=True).status_code, 200)
+
+    def test_security_key_admin_login_and_removal(self):
+        options = self.enroll('security-key')
+        self.assertEqual(options['authenticatorSelection']['residentKey'], 'discouraged')
+        admin = Client()
+        path = '/admin/login/'
+        self.assertEqual(admin.post(path, self.credentials, secure=True).status_code, 200)
+        options = self.login_options(admin)
+        self.assertEqual(admin.post(path, {
+            **self.credentials, 'webauthn_response': self.credential(options),
+        }, secure=True).status_code, 302)
+
+        self.client.post('/accounts/two-factor/', {**self.settings_data, 'action': 'disable'}, secure=True)
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
+        options = self.settings_options('disable').json()
+        self.assertEqual(self.client.post('/accounts/two-factor/', {
+            **self.settings_data, 'action': 'disable', 'webauthn_response': self.credential(options),
+        }, secure=True).status_code, 302)
+        self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
+
+    def test_a_second_method_cannot_replace_a_totp_enrollment(self):
+        options = self.settings_options('passkey').json()
+        device = SecondFactor.objects.create(user=self.user, secret='A' * 32)
+        self.assertEqual(self.settings_options('passkey').status_code, 400)
+        self.client.post('/accounts/two-factor/', {
+            **self.settings_data, 'action': 'register',
+            'webauthn_response': self.credential(options, registration=True),
+        }, secure=True)
+        self.assertEqual(SecondFactor.objects.get(user=self.user), device)
+        device.refresh_from_db()
+        self.assertEqual(device.method, SecondFactor.Method.TOTP)

@@ -12,3 +12,5 @@ gunicorn==26.2.0
 tzdata
 # The edit notification protocol, and edit activity as msgpack
 msgpack==1.2.3
+# FIDO2 security keys and passkeys
+webauthn==3.0.1

@@ -29,6 +29,7 @@ OAUTH2_AUTH_CODE_SECONDS = int(os.environ.get('OAUTH2_AUTH_CODE_SECONDS', 300))
 # long as its authorization, until revoked, as on openstreetmap.org. Editors
 # such as JOSM keep their token and cannot refresh it.
 OAUTH2_ACCESS_TOKEN_SECONDS = int(os.environ.get('OAUTH2_ACCESS_TOKEN_SECONDS', 0))
+WEBAUTHN_ORIGIN = os.environ.get('DJANGO_WEBAUTHN_ORIGIN', '').rstrip('/')
 LOGIN_RATE_LIMIT_REQUESTS = int(os.environ.get('LOGIN_RATE_LIMIT_REQUESTS', 10))
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('LOGIN_RATE_LIMIT_WINDOW_SECONDS', 60))
 OAUTH2_RATE_LIMIT_REQUESTS = int(os.environ.get('OAUTH2_RATE_LIMIT_REQUESTS', 30))

@@ -2,9 +2,11 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
 from .models import UserData, UserPreference
-from .totp_forms import AdminTOTPAuthenticationForm
+from .password_attempts import limit_password_posts
+from .second_factor_forms import AdminSecondFactorAuthenticationForm
 
-admin.site.login_form = AdminTOTPAuthenticationForm
+admin.site.login = limit_password_posts(admin.site.login)
+admin.site.login_form = AdminSecondFactorAuthenticationForm
 admin.site.login_template = "registration/admin_login.html"
 
 # Register your models here.

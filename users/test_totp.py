@@ -8,7 +8,7 @@ from django.test import Client, TestCase
 from rest_framework.exceptions import AuthenticationFailed
 
 from .authentication import AccountBasicAuthentication
-from .models import TOTPDevice
+from .models import SecondFactor
 from .totp import code_for_step, matching_step
 
 
@@ -33,24 +33,24 @@ class TOTPTestCase(TestCase):
         code = code_for_step(secret, self.step)
         settings_data = {'action': 'enable', 'totp_code': code, 'password': 'wrong'}
         self.client.post('/accounts/two-factor/', settings_data)
-        self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
+        self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
 
         settings_data['password'] = self.password
-        with patch('users.totp_views.time.time', return_value=self.step * 30):
+        with patch('users.second_factor_views.time.time', return_value=self.step * 30):
             self.assertRedirects(self.client.post('/accounts/two-factor/', settings_data),
                                  '/accounts/two-factor/', fetch_redirect_response=False)
             settings_data['action'] = 'disable'
             self.client.post('/accounts/two-factor/', settings_data)
-            self.assertTrue(TOTPDevice.objects.filter(user=self.user).exists())
+            self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
 
         settings_data['totp_code'] = code_for_step(secret, self.step + 1)
         with patch('users.totp.time.time', return_value=(self.step + 1) * 30):
             self.client.post('/accounts/two-factor/', settings_data)
-        self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
+        self.assertFalse(SecondFactor.objects.filter(user=self.user).exists())
 
     def test_login_and_admin_enforce_totp_and_share_replay_protection(self):
         self.assertEqual(Client().post('/accounts/login/', self.credentials).status_code, 302)
-        TOTPDevice.objects.create(user=self.user, secret=self.secret)
+        SecondFactor.objects.create(user=self.user, secret=self.secret)
         login = Client()
         admin = Client()
         code = code_for_step(self.secret, self.step)
@@ -69,7 +69,7 @@ class TOTPTestCase(TestCase):
             }).status_code, 302)
 
     def test_device_throttles_failures_across_clients(self):
-        TOTPDevice.objects.create(user=self.user, secret=self.secret)
+        SecondFactor.objects.create(user=self.user, secret=self.secret)
         with patch('users.totp.time.time', return_value=self.step * 30):
             for i in range(5):
                 Client().post('/accounts/login/', self.credentials, REMOTE_ADDR=f'192.0.2.{i+1}')
@@ -81,6 +81,6 @@ class TOTPTestCase(TestCase):
     def test_enrolled_user_cannot_use_basic_authentication(self):
         basic = AccountBasicAuthentication()
         self.assertEqual(basic.authenticate_credentials(self.user.username, self.password)[0], self.user)
-        TOTPDevice.objects.create(user=self.user, secret=self.secret)
+        SecondFactor.objects.create(user=self.user, secret=self.secret)
         with self.assertRaises(AuthenticationFailed):
             basic.authenticate_credentials(self.user.username, self.password)

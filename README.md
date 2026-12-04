@@ -330,19 +330,33 @@ All done!
 
 ### Optional two-factor authentication
 
-Run `python manage.py migrate` to install the TOTP device table. Signed-in
-users can open **Two-factor authentication** from the home page and enter
-the setup key in their authenticator app. Enrollment requires their current
-password and a code from the app. Once enrolled, they supply a fresh code at
-website and admin sign-in. They can disable TOTP from the same settings page
-using their password and an unused code.
+Install the packages in `requirements.txt`, run `python manage.py migrate`,
+and collect static files for production. Existing authenticator-app
+enrollments are preserved. To enable hardware security keys and passkeys, set
+`DJANGO_WEBAUTHN_ORIGIN` to the site's public HTTPS origin, such as
+`https://maps.example.org`. Include the port if it is nonstandard. For local
+testing, an origin such as `http://localhost:8000` also works. Keep the origin
+stable because WebAuthn credentials are scoped to the site.
 
-For enrolled accounts, API clients should use OAuth2 bearer tokens. HTTP Basic
-authentication is available to accounts without TOTP. Enrollment takes effect
-on subsequent sign-ins. Existing sessions and issued OAuth2 tokens remain valid.
+Signed-in users can select **Set up or manage two-factor authentication**
+from the home page. They can enroll one method at a time: an authenticator app
+(TOTP), a FIDO2 hardware key, or a passkey. Setup requires the current password
+and proof that the new method works. Enrollment is optional, including for staff.
+Once enrolled, users supply their password and second factor at website and admin
+sign-in. They can switch methods by verifying and
+turning off the current method before enrolling the new one.
+
+WebAuthn uses the `webauthn` Python package and the browser's WebAuthn API.
+The configured site must be opened in a browser that supports WebAuthn's JSON
+credential methods.
+
+For enrolled accounts, API clients use OAuth2 bearer tokens. HTTP Basic
+authentication is available to accounts without a second factor. Enrollment
+takes effect on subsequent sign-ins. Existing sessions and issued OAuth2 tokens
+remain valid.
 
 If a user loses their authenticator, a site operator can verify their identity
-and remove the matching `users.models.TOTPDevice` record using the Django
+and remove the matching `users.models.SecondFactor` record using the Django
 management shell. The user can then sign in and enroll again. Database and
-backup access should be restricted because the device table contains the
-authenticator setup keys.
+backup access should be restricted because the factor table contains TOTP
+setup keys.

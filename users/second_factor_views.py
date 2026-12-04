@@ -1,0 +1,105 @@
+import time
+
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import AuthenticationForm
+from django.http import HttpResponseBadRequest, JsonResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+from webauthn.helpers import options_to_json_dict
+
+from .models import SecondFactor
+from .password_attempts import limit_password_posts
+from .second_factor import verify
+from .second_factor_forms import SecondFactorSettingsForm
+from .totp import matching_step, new_secret
+from .webauthn import issue_options, register, relying_party
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+@limit_password_posts
+def settings(request):
+    device = SecondFactor.objects.filter(user=request.user).first()
+    rp = relying_party(request)
+    secret = None
+    if device is None:
+        enrollment = request.session.get('totp_enrollment')
+        now = int(time.time())
+        if enrollment and enrollment['user'] == request.user.pk and enrollment['expires'] > now:
+            secret = enrollment['secret']
+        else:
+            secret = new_secret()
+            request.session['totp_enrollment'] = {
+                'user': request.user.pk, 'secret': secret, 'expires': now + 600,
+            }
+
+    form = SecondFactorSettingsForm(request.POST if request.method == 'POST' else None)
+    if form.is_valid():
+        code = form.cleaned_data['totp_code']
+        action = request.POST.get('action')
+        if not request.user.check_password(form.cleaned_data['password']):
+            form.add_error('password', 'Enter your current password.')
+        elif device and action == 'disable':
+            if verify(request, request.user, form.cleaned_data, disable=True):
+                request.session.pop('totp_enrollment', None)
+                return redirect('totp_settings')
+            form.add_error(None, 'Verify with your enrolled second factor and try again.')
+        elif device is None and action == 'register':
+            if register(request, request.user, form.cleaned_data['webauthn_response']):
+                request.session.pop('totp_enrollment', None)
+                return redirect('totp_settings')
+            form.add_error(None, 'Could not register your security key or passkey. Start setup again.')
+        elif device is None and action == 'enable':
+            step = matching_step(secret, code, int(time.time()))
+            if step is not None:
+                SecondFactor.objects.get_or_create(
+                    user=request.user, defaults={'secret': secret, 'last_step': step},
+                )
+                request.session.pop('totp_enrollment', None)
+                return redirect('totp_settings')
+            form.add_error('totp_code', 'Enter a current code for the setup key shown below.')
+        else:
+            return redirect('totp_settings')
+
+    return render(request, 'registration/totp_settings.html', {
+        'form': form, 'device': device, 'secret': secret, 'webauthn_available': rp is not None,
+    })
+
+
+@never_cache
+@require_POST
+@limit_password_posts
+def login_options(request):
+    rp = relying_party(request)
+    form = AuthenticationForm(request, data=request.POST)
+    if rp and form.is_valid():
+        user = form.get_user()
+        device = SecondFactor.objects.filter(user=user, method=SecondFactor.Method.WEBAUTHN).first()
+        if device:
+            options = issue_options(request, user, rp[0], 'login', device=device)
+            return JsonResponse(options_to_json_dict(options))
+    return HttpResponseBadRequest('Check your username, password and enrolled sign-in method.')
+
+
+@login_required
+@never_cache
+@require_POST
+@limit_password_posts
+def settings_options(request):
+    rp = relying_party(request)
+    form = SecondFactorSettingsForm(request.POST)
+    if not rp or not form.is_valid() or not request.user.check_password(form.cleaned_data['password']):
+        return HttpResponseBadRequest('Check your current password and try again.')
+
+    user = request.user
+    device = SecondFactor.objects.filter(user=user).first()
+    action = request.POST.get('action')
+    if device is None and action in ('security-key', 'passkey'):
+        options = issue_options(request, user, rp[0], 'register', hardware=action == 'security-key')
+    elif action == 'disable' and device and device.method == SecondFactor.Method.WEBAUTHN:
+        options = issue_options(request, user, rp[0], 'disable', device=device)
+    else:
+        return HttpResponseBadRequest('Reload the settings page to check your enrolled method.')
+    return JsonResponse(options_to_json_dict(options))

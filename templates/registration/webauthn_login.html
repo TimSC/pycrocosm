@@ -1,0 +1,9 @@
+{% load static %}
+{% if form.webauthn_available %}
+  {{ form.webauthn_response }}
+  <button type="button" disabled data-webauthn-options="{% url 'security_key_login_options' %}">
+    Sign in with security key or passkey
+  </button>
+  <p data-webauthn-status role="status"></p>
+  <script src="{% static 'js/webauthn.js' %}" defer></script>
+{% endif %}

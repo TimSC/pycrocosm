@@ -59,9 +59,17 @@ then, after each upgrade:
 
 `--ignore planet` matters: `collectstatic` copies the project's own `static` folder too, and that holds the planet dumps, which would otherwise be copied in full every time. Serve `/static/` from the collected folder as well as from `static/` (see [Reverse proxy](#reverse-proxy)).
 
-### A cache shared by all workers
+### Shared rate limits
 
-The rate limits count requests in Django's cache. The default cache lives in each worker process's memory, so with several workers each counts on its own, and a client gets several times the limit. The database cache needs nothing more installed:
+Password attempts are counted in the settings database, so all web workers
+use the same per-address allowance. Normal sign-in, admin sign-in, security-key
+challenge requests, 2FA settings submissions and HTTP Basic authentication
+share that allowance. Successful HTTP Basic password checks return their slot.
+Run `manage.py migrate` to create the counter table. The default is 10 attempts
+per 60 seconds, controlled by `LOGIN_RATE_LIMIT_REQUESTS` and
+`LOGIN_RATE_LIMIT_WINDOW_SECONDS`.
+
+Other rate limits count requests in Django's cache. The default cache lives in each worker process's memory, so with several workers each counts on its own, and a client gets several times the limit. The database cache needs nothing more installed:
 
 ```python
 CACHES = {

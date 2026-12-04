@@ -25,9 +25,28 @@ class UserPreference(models.Model):
 
 
 
-class TOTPDevice(models.Model):
+class SecondFactor(models.Model):
+    class Method(models.TextChoices):
+        TOTP = 'totp', 'Authenticator app'
+        WEBAUTHN = 'webauthn', 'Security key or passkey'
+
+    method = models.CharField(max_length=8, choices=Method, default=Method.TOTP)
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    secret = models.CharField(max_length=32, editable=False)
+    secret = models.CharField(max_length=32, editable=False, blank=True)
     last_step = models.BigIntegerField(default=-1)
     failures = models.PositiveSmallIntegerField(default=0)
     retry_at = models.BigIntegerField(default=0)
+    credential_id = models.BinaryField(null=True, editable=False)
+    public_key = models.BinaryField(null=True, editable=False)
+    sign_count = models.PositiveBigIntegerField(default=0)
+
+
+class WebAuthnChallenge(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    value = models.CharField(max_length=86)
+
+
+class PasswordAttempt(models.Model):
+    address = models.CharField(max_length=45, primary_key=True)
+    expires_at = models.DateTimeField(db_index=True)
+    count = models.PositiveIntegerField()
